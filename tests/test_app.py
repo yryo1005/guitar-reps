@@ -353,7 +353,8 @@ def test_beginner_note(page):
     goto(page, "settings")
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
     st = stored(page)["settings"]
-    assert (st["min"], st["max"], st["naturalOnly"], st["landmark"], st["openLabels"]) == (0, 5, True, "c", True)
+    assert (st["min"], st["max"], st["naturalOnly"], st["landmark"], st["openLabels"]) == (0, 7, True, "c", True)
+    assert st["strings"] == [5, 6]
     shot(page, "60_settings_assist")
     goto(page)
     assert page.locator(".assist-bar:not(.off)").count() == 1
@@ -369,7 +370,8 @@ def test_beginner_note(page):
         page.wait_for_selector(".explain")
         target = page.locator("svg.fb .mk.ok text, svg.fb .mk.ng text").last.text_content()
         assert target in NATURAL_NAMES, target
-        assert "同じ音" in page.locator(".explain").text_content() or "近くの" in page.locator(".explain").text_content()
+        ex = page.locator(".explain").text_content()
+        assert any(w in ex for w in ("同じ音", "近くの", "同じ弦の")), ex
         if i == 0:
             shot(page, "63_note_assist_feedback")
         page.click('[data-act="next"]')
@@ -377,11 +379,12 @@ def test_beginner_note(page):
             page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
     page.wait_for_selector("text=サポートあり")
     shot(page, "64_result_assist")
-    assert stored(page)["rounds"][-1]["assist"] == "幹音のみ・目印C"
+    assert stored(page)["rounds"][-1]["assist"] == "幹音のみ・目印C・6・5弦"
     # 開放弦（音名を表示中）と目印の C は出題されない
     for key in stored(page)["stats"]["note"]:
         s_, f_ = map(int, key.split("-"))
         assert f_ != 0, key
+        assert s_ in (5, 6), key
         assert (OPEN_MIDI[s_] + f_) % 12 != 0, key
     goto(page, "progress")
     assert page.locator(".list .tag").count() == 1
@@ -901,3 +904,84 @@ def test_score_card_on_home(page):
     page.wait_for_selector('[data-act="rstart"]')
     assert stored(page)["settings"]["pattern"] == "off8"
     assert page.locator('[data-k="rLevel"]').count() == 0
+
+
+def test_mode_settings(page):
+    """モードごとの設定: 音名当てだけ6弦に限定でき, 他のモードは共通の設定のまま. 「共通に戻す」で消える."""
+    goto(page)
+    set_settings(page, perRound=10, strings=[1, 2, 3, 4, 5, 6], min=0, max=12)
+    goto(page, "settings?m=note")
+    assert page.locator("#selScope").input_value() == "note"
+    assert page.locator('[data-k="chordTypes"]').count() == 0
+    assert page.locator('[data-k="naming"]').count() == 0
+    assert page.locator('[data-act="clearMode"]').is_disabled()
+    for n in (1, 2, 3, 4, 5):
+        page.click(f'[data-act="string"][data-v="{n}"]')
+    page.click('[data-act="set"][data-k="perRound"][data-v="30"]')
+    st = stored(page)["settings"]
+    assert st["modes"]["note"] == {"strings": [6], "perRound": 30}
+    assert st["strings"] == [1, 2, 3, 4, 5, 6] and st["perRound"] == 10
+    assert page.locator(".set .own").count() == 2
+    shot(page, "90_mode_settings")
+    page.click('a.btn[href="#/note"]')
+    page.wait_for_selector(".qtop")
+    assert "/30" in page.locator(".qtop .muted").text_content()
+    assert page.locator('.qtop a.gear[href="#/settings?m=note"]').count() == 1
+    for _ in range(5):
+        answer_once(page)
+        page.locator('[data-act="next"]').click() if page.locator('[data-act="next"]').count() else None
+        page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=6000)
+    assert all(k.startswith("6-") for k in stored(page)["stats"]["note"])
+    goto(page, "find")
+    assert "/10" in page.locator(".qtop .muted").text_content()
+    goto(page, "settings")
+    assert "●" in page.locator('#selScope option[value="note"]').text_content()
+    goto(page, "settings?m=note")
+    page.click('[data-act="clearMode"]')
+    assert "note" not in stored(page)["settings"]["modes"]
+
+
+def test_mode_preset_only_relevant_keys(page):
+    """モードを選んで「はじめて」を押すと, そのモードで使う項目だけが上書きされる."""
+    goto(page, "settings?m=interval")
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
+    own = stored(page)["settings"]["modes"]["interval"]
+    assert own == {"min": 0, "max": 7, "strings": [5, 6], "openLabels": True}
+    assert page.locator('[data-k="assistPreset"][data-v="first"].on').count() == 1
+    goto(page, "settings?m=ear")
+    assert page.locator('[data-k="assistPreset"]').count() == 0
+
+
+def test_interval_explain(page):
+    """度数のモードの回答後に, 長・短・完全の説明（と度数当てでは指板の形）が出る."""
+    goto(page)
+    set_settings(page, explain=True)
+    for mode in ("interval", "interval-find", "ear"):
+        goto(page, mode)
+        answer_once(page)
+        page.wait_for_selector(".explain")
+        text = page.locator(".explain").text_content()
+        assert "半音" in text and "覚え方" in text, text
+        if mode == "interval":
+            assert "形：R から" in text, text
+            shot(page, "91_interval_explain")
+
+
+def test_interval_quality_text(page):
+    """度数の種類の説明と指板の形の説明が正しい（長・短・完全・減, 2弦と3弦の間のずれの向き）."""
+    goto(page)
+    t = page.evaluate("""async () => {
+        const m = await import('./js/modes/interval.js');
+        return {
+          M3: m.intervalQuality(4), m3: m.intervalQuality(3), P5: m.intervalQuality(7), d5: m.intervalQuality(6), o: m.intervalQuality(0),
+          up: m.shapeText({s: 3, f: 5}, {s: 2, f: 5}), down: m.shapeText({s: 2, f: 5}, {s: 3, f: 4}), plain: m.shapeText({s: 6, f: 8}, {s: 5, f: 7})
+        };
+    }""")
+    assert "半音4個" in t["M3"] and "C→E" in t["M3"] and "メジャー・スケールの3番目" in t["M3"] and "短3度（m3）" in t["M3"]
+    assert "半音3個" in t["m3"] and "C→E♭" in t["m3"] and "長3度（M3）を半音下げた" in t["m3"]
+    assert "半音7個" in t["P5"] and "完全" in t["P5"]
+    assert "半音6個" in t["d5"] and "完全5度を半音下げた" in t["d5"]
+    assert "半音12個" in t["o"]
+    assert t["up"].startswith("形：R から1本高い弦の同じフレット") and "1フレット先（ボディ側）" in t["up"]
+    assert "1本低い弦の1フレット手前" in t["down"] and "1フレット手前（ヘッド側）にずれる" in t["down"]
+    assert t["plain"] == "形：R から1本高い弦の1フレット手前（ヘッド側）．"

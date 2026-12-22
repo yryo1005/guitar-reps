@@ -19,19 +19,21 @@ export const LANDMARKS = {
 
 /** 初心者サポートのプリセット（設定に上書きする値）． */
 export const PRESETS = {
-  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true, chordTypes: 'basic', chordHint: true, scaleNames: true } },
-  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'seventh', chordHint: false, scaleNames: false } },
-  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'all', chordHint: false, scaleNames: false } }
+  first: { name: 'はじめて', v: { min: 0, max: 7, strings: [5, 6], naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true, chordTypes: 'basic', chordHint: true, scaleNames: true } },
+  used: { name: '慣れてきた', v: { min: 0, max: 12, strings: [1, 2, 3, 4, 5, 6], naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'seventh', chordHint: false, scaleNames: false } },
+  all: { name: '全部', v: { min: 0, max: 12, strings: [1, 2, 3, 4, 5, 6], naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'all', chordHint: false, scaleNames: false } }
 };
 
 /**
- * 現在の設定に一致するプリセットを返す．
+ * 設定に一致するプリセットを返す．keys を指定したときは，その項目だけを比べる．
+ * @param {object} [s] 比べる設定（省略時は S()）
+ * @param {string[]|null} [keys] 比べる項目名（省略時はプリセットのすべての項目）
  * @returns {string|null} プリセットのキー（一致しなければ null）
  */
-export function currentPreset() {
-  const s = S();
+export function currentPreset(s = S(), keys = null) {
   for (const k in PRESETS) {
-    if (Object.entries(PRESETS[k].v).every(([key, v]) => s[key] === v)) return k;
+    const entries = Object.entries(PRESETS[k].v).filter(([key]) => !keys || keys.includes(key));
+    if (entries.every(([key, v]) => JSON.stringify(s[key]) === JSON.stringify(v))) return k;
   }
   return null;
 }
@@ -348,6 +350,7 @@ export function assistLabel() {
   const parts = [];
   if (s.naturalOnly) parts.push('幹音のみ');
   if (s.landmark && s.landmark !== 'none') parts.push('目印' + LANDMARKS[s.landmark].name);
+  if (s.strings.length < 6) parts.push([...s.strings].sort((a, b) => b - a).join('・') + '弦');
   return parts.join('・');
 }
 

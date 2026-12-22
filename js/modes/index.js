@@ -23,6 +23,33 @@ export const CATEGORIES = [
   { id: 'rhythm', name: 'リズム', modes: ['rhythm', 'score'] }
 ];
 
+/** すべての出題モードで使う設定の項目． */
+const COMMON_KEYS = ['perRound', 'smart'];
+/** 指板の音名を扱うモードで使う設定の項目． */
+const NOTE_KEYS = ['min', 'max', 'strings', 'naturalOnly', 'landmark', 'stepGuide', 'openLabels', 'explain'];
+/** 度数のモードで使う設定の項目． */
+const INTERVAL_KEYS = ['min', 'max', 'strings', 'openLabels', 'explain'];
+/** コードのモードで使う設定の項目． */
+const CHORD_KEYS = ['min', 'max', 'openLabels', 'explain', 'chordTypes', 'chordHint'];
+
+/** モードごとに設定画面へ表示する項目（モードの設定で使う項目だけを表示する）． */
+export const SETTING_USES = {
+  note: NOTE_KEYS, find: NOTE_KEYS,
+  interval: INTERVAL_KEYS, 'interval-find': INTERVAL_KEYS, ear: ['explain'],
+  chord: CHORD_KEYS, 'chord-tones': CHORD_KEYS, 'chord-degree': CHORD_KEYS,
+  scale: ['min', 'max', 'naturalOnly', 'openLabels', 'explain', 'scaleNames'],
+  diatonic: ['chordTypes', 'explain'], analysis: ['chordTypes', 'explain'], circle: ['scaleNames', 'explain']
+};
+
+/**
+ * モードで使う設定の項目を返す．
+ * @param {string} id モード ID
+ * @returns {string[]} 項目名の配列
+ */
+export function settingKeys(id) {
+  return (SETTING_USES[id] || []).concat(COMMON_KEYS);
+}
+
 /** リズム練習の表示情報（ホーム・履歴で使う）． */
 export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 'メトロノームに合わせてタップ．裏拍・16分・両手・テンポが変わるドリル' };
 /** リズム譜の表示情報（リズム練習の課題「リズム譜」をホームから直接開く）． */

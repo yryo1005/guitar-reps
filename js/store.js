@@ -33,7 +33,8 @@ export function defaults() {
       bpm: 80, pattern: 'q', bars: 8, latency: 0,
       rHands: false, rTempo: 'fixed', bpmMin: 60, bpmMax: 120, drillN: 8, rRandom: false, rClick: 'always', rLevel: 1,
       naturalOnly: false, landmark: 'none', openLabels: false, explain: true, stepGuide: false,
-      chordTypes: 'all', chordHint: false, scaleNames: false
+      chordTypes: 'all', chordHint: false, scaleNames: false,
+      modes: {}
     },
     stats,
     days: {},
@@ -133,12 +134,74 @@ export function save() {
   }
 }
 
+/** モードごとに上書きできる設定の項目． */
+export const MODE_KEYS = [
+  'min', 'max', 'strings', 'naturalOnly', 'landmark', 'stepGuide', 'openLabels', 'explain',
+  'chordTypes', 'chordHint', 'scaleNames', 'perRound', 'smart'
+];
+
+/** 練習中のモード ID（モードごとの設定を S() に反映する．練習中でなければ null）． */
+let activeMode = null;
+
 /**
- * 設定オブジェクトを返す．
- * @returns {object} state.settings
+ * 練習中のモードを設定する．以降の S() はそのモードの設定を返す．
+ * @param {string|null} id モード ID（練習中でなければ null）
+ * @returns {void}
+ */
+export function setActiveMode(id) {
+  activeMode = id;
+}
+
+/**
+ * モードの設定の上書き（無ければ空のオブジェクト）を返す．
+ * @param {string} id モード ID
+ * @returns {object} 項目名 → 値
+ */
+export function modeOverrides(id) {
+  const all = state.settings.modes || {};
+  return all[id] || {};
+}
+
+/**
+ * モードの実際の設定（共通の設定にモードの上書きを重ねたもの）を返す．
+ * @param {string|null} id モード ID（null なら共通の設定そのもの）
+ * @returns {object} 設定（id を指定したときは複製）
+ */
+export function settingsFor(id) {
+  if (!id) return state.settings;
+  const own = modeOverrides(id);
+  if (!Object.keys(own).length) return state.settings;
+  return Object.assign({}, state.settings, own);
+}
+
+/**
+ * 設定の値を書き込む．モード ID を指定したときは，そのモードの上書きとして保存する．
+ * @param {string|null} id モード ID（null なら共通の設定）
+ * @param {string} k 項目名
+ * @param {*} v 値
+ * @returns {void}
+ */
+export function writeSetting(id, k, v) {
+  if (!id || !MODE_KEYS.includes(k)) { state.settings[k] = v; return; }
+  const all = state.settings.modes || (state.settings.modes = {});
+  (all[id] = all[id] || {})[k] = v;
+}
+
+/**
+ * モードの上書きを消し，共通の設定に戻す．
+ * @param {string} id モード ID
+ * @returns {void}
+ */
+export function clearOverrides(id) {
+  if (state.settings.modes) delete state.settings.modes[id];
+}
+
+/**
+ * 設定オブジェクトを返す．練習中は，そのモードの上書きを重ねた設定を返す（この場合は読み取り専用の複製）．
+ * @returns {object} 設定
  */
 export function S() {
-  return state.settings;
+  return settingsFor(activeMode);
 }
 
 /**

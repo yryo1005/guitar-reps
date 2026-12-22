@@ -10,6 +10,7 @@
  *   #/progress    進捗
  *   #/settings    設定
  */
+import { setActiveMode } from './store.js';
 import { MODES } from './modes/index.js';
 import { startQuiz, stopQuiz, isActive, handleClick as quizClick } from './quiz.js';
 import {
@@ -51,6 +52,7 @@ function route() {
   stopQuiz();
   stopRhythm();
   const r = currentRoute();
+  setActiveMode(MODES[r] ? r : null);
   window.scrollTo(0, 0);
   if (MODES[r]) { setNav('home'); startQuiz(r, view); return; }
   if (r === 'rhythm' || r === 'score') { setNav('home'); openRhythm(r === 'score'); renderRhythmSetup(view); return; }

@@ -296,3 +296,10 @@ svg.circle .cn.sel circle { fill: var(--accent); } svg.circle .cn.sel text { fil
 svg.circle .cn.ok circle { fill: var(--ok); } svg.circle .cn.ok text { fill: #111; }
 svg.circle .cn.ng circle { fill: var(--ng); } svg.circle .cn.ng text { fill: #111; }
 svg.circle .cn.missed circle { fill: none; stroke: var(--ok); stroke-dasharray: 4 3; stroke-width: 2.5; }
+
+/* モードごとの設定 */
+.quit.gear { font-size: 18px; padding: 6px 2px 6px 8px; }
+.card.scope select { max-width: 60%; }
+.scopeacts { margin-top: 10px; gap: 8px; }
+.scopeacts .btn { flex: 1; margin: 0; }
+.set .own { color: var(--accent, #f0a93b); margin-right: 4px; font-size: 10px; vertical-align: middle; }

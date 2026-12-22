@@ -1,9 +1,68 @@
 /**
  * 設定画面：出題範囲，練習の設定，リズムの遅延補正，進捗データの書き出し・読み込み・リセット．
  */
-import { S, save, exportJSON, importJSON, resetProgress, today } from '../store.js';
-import { fretLabel, seg } from '../ui.js';
+import { S, save, exportJSON, importJSON, resetProgress, today, settingsFor, modeOverrides, writeSetting, clearOverrides } from '../store.js';
+import { fretLabel, seg, esc } from '../ui.js';
 import { PRESETS, LANDMARKS, CHORD_SETS, currentPreset } from '../assist.js';
+import { MODES, CATEGORIES, settingKeys } from '../modes/index.js';
+
+/**
+ * 設定画面で編集している対象のモード ID を，ハッシュ（#/settings?m=note）から得る．
+ * @returns {string|null} モード ID（共通の設定なら null）
+ */
+export function settingScope() {
+  const m = new URLSearchParams(location.hash.split('?')[1] || '').get('m');
+  return MODES[m] ? m : null;
+}
+
+/**
+ * 対象を選ぶ select 要素を作る．
+ * @param {string|null} scope 対象のモード ID
+ * @returns {string} HTML 文字列
+ */
+function scopeSelect(scope) {
+  const groups = CATEGORIES.map(c => {
+    const opts = c.modes.filter(id => MODES[id]).map(id => {
+      const mark = Object.keys(modeOverrides(id)).length ? '● ' : '';
+      return `<option value="${id}" ${id === scope ? 'selected' : ''}>${mark}${esc(MODES[id].name)}</option>`;
+    }).join('');
+    return opts ? `<optgroup label="${esc(c.name)}">${opts}</optgroup>` : '';
+  }).join('');
+  return `<select id="selScope" aria-label="設定の対象"><option value="">全モード共通</option>${groups}</select>`;
+}
+
+/**
+ * 設定画面の上部（対象の選択と説明）を作る．
+ * @param {string|null} scope 対象のモード ID
+ * @returns {string} HTML 文字列
+ */
+function scopeCard(scope) {
+  const own = scope ? Object.keys(modeOverrides(scope)).length : 0;
+  const note = scope
+    ? `「${esc(MODES[scope].name)}」だけの設定である．このモードで使う項目だけを表示し，共通と違う項目には ● を付ける．`
+    : '各モードの設定は，モードを選んで個別に変えられる（変えていない項目は共通の設定に従う）．● は個別の設定があるモード．';
+  return `<div class="card scope">
+    <div class="set"><label>設定の対象</label>${scopeSelect(scope)}</div>
+    <p class="muted" style="margin:6px 0 0">${note}</p>
+    ${scope ? `<div class="row scopeacts">
+      <a class="btn" href="#/${scope}">このモードを練習 ▶</a>
+      <button class="btn sub" data-act="clearMode" ${own ? '' : 'disabled'}>共通に戻す</button></div>` : ''}
+  </div>`;
+}
+
+/**
+ * 設定の行を作る．モードを選んでいるときは，そのモードで使わない項目を出さず，個別の項目に ● を付ける．
+ * @param {string|null} scope 対象のモード ID
+ * @param {string} k 項目名（表示の判定に使う．複数の項目を扱う行は先頭の項目名）
+ * @param {string} label 表示名
+ * @param {string} ctrl 操作部の HTML
+ * @returns {string} HTML 文字列（表示しない場合は空文字列）
+ */
+function row(scope, k, label, ctrl) {
+  if (scope && !settingKeys(scope).includes(k)) return '';
+  const own = scope && k in modeOverrides(scope) ? '<span class="own" title="このモードだけの設定">●</span>' : '';
+  return `<div class="set"><label>${own}${label}</label>${ctrl}</div>`;
+}
 
 /**
  * フレットの選択肢（option 要素）を作る．
@@ -29,45 +88,75 @@ function landmarkSeg(s) {
 }
 
 /**
- * 設定画面を描画する．
- * @param {HTMLElement} el 描画先の要素
- * @returns {void}
+ * 初心者サポートのカードを作る．
+ * @param {string|null} scope 対象のモード ID
+ * @param {object} s 対象の実際の設定
+ * @returns {string} HTML 文字列
  */
-export function renderSettings(el) {
-  const s = S();
-  el.innerHTML = `
-  <h2>初心者サポート</h2>
+function assistCard(scope, s) {
+  const keys = scope ? settingKeys(scope) : null;
+  const presetKeys = Object.keys(PRESETS.first.v).filter(k => !keys || keys.includes(k));
+  const rows = [
+    presetKeys.length ? `<div class="set"><label>おまかせ</label>${seg('set', 'assistPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.name]), currentPreset(s, keys))}</div>` : '',
+    row(scope, 'naturalOnly', '幹音のみ（♯♭なし）', seg('set', 'naturalOnly', [[true, 'ON'], [false, 'OFF']], s.naturalOnly)),
+    row(scope, 'landmark', '目印の音', landmarkSeg(s)),
+    row(scope, 'stepGuide', '音の距離ガイド', seg('set', 'stepGuide', [[true, '表示'], [false, 'なし']], s.stepGuide)),
+    row(scope, 'openLabels', '開放弦の音名', seg('set', 'openLabels', [[true, '表示'], [false, 'なし']], s.openLabels)),
+    row(scope, 'explain', '回答後の解説', seg('set', 'explain', [[true, 'ON'], [false, 'OFF']], s.explain)),
+    row(scope, 'chordTypes', 'コードの種類', seg('set', 'chordTypes', Object.entries(CHORD_SETS).map(([k, c]) => [k, c.name]), s.chordTypes)),
+    row(scope, 'chordHint', 'コードのヒント', seg('set', 'chordHint', [[true, '表示'], [false, 'なし']], s.chordHint)),
+    row(scope, 'scaleNames', 'スケールの音名', seg('set', 'scaleNames', [[true, '表示'], [false, 'なし']], s.scaleNames))
+  ].join('');
+  const help = scope ? '' : `<p class="muted" style="margin:6px 0 0">「はじめて」は 6・5弦，0〜7F，幹音のみ，目印C，距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり，スケールは弾く音名を表示．6・5弦はパワーコードやバレーコードのルートを置く弦なので，最初に覚えると効果が大きい．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみ，弦の限定を使ったラウンドは，履歴に 🔰 が付く．</p>`;
+  return `<h2>初心者サポート</h2><div class="card">${rows}${help}</div>`;
+}
+
+/**
+ * 出題範囲のカードを作る（範囲を使わないモードでは空文字列）．
+ * @param {string|null} scope 対象のモード ID
+ * @param {object} s 対象の実際の設定
+ * @returns {string} HTML 文字列
+ */
+function rangeCard(scope, s) {
+  if (scope && !settingKeys(scope).includes('min')) return '';
+  const strings = row(scope, 'strings', '弦', `<div class="seg">${[1, 2, 3, 4, 5, 6].map(n =>
+    `<button class="${s.strings.includes(n) ? 'on' : ''}" data-act="string" data-v="${n}">${n}</button>`).join('')}</div>`);
+  return `<h2>出題範囲</h2>
   <div class="card">
-    <div class="set"><label>おまかせ</label>${seg('set', 'assistPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.name]), currentPreset())}</div>
-    <div class="set"><label>幹音のみ（♯♭なし）</label>${seg('set', 'naturalOnly', [[true, 'ON'], [false, 'OFF']], s.naturalOnly)}</div>
-    <div class="set"><label>目印の音</label>${landmarkSeg(s)}</div>
-    <div class="set"><label>音の距離ガイド</label>${seg('set', 'stepGuide', [[true, '表示'], [false, 'なし']], s.stepGuide)}</div>
-    <div class="set"><label>開放弦の音名</label>${seg('set', 'openLabels', [[true, '表示'], [false, 'なし']], s.openLabels)}</div>
-    <div class="set"><label>回答後の解説</label>${seg('set', 'explain', [[true, 'ON'], [false, 'OFF']], s.explain)}</div>
-    <div class="set"><label>コードの種類</label>${seg('set', 'chordTypes', Object.entries(CHORD_SETS).map(([k, c]) => [k, c.name]), s.chordTypes)}</div>
-    <div class="set"><label>コードのヒント</label>${seg('set', 'chordHint', [[true, '表示'], [false, 'なし']], s.chordHint)}</div>
-    <div class="set"><label>スケールの音名</label>${seg('set', 'scaleNames', [[true, '表示'], [false, 'なし']], s.scaleNames)}</div>
-    <p class="muted" style="margin:6px 0 0">「はじめて」は 0〜5F・幹音のみ・目印C・距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり，スケールは弾く音名を表示．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみを使ったラウンドは，履歴に 🔰 が付く．</p>
-  </div>
-  <h2>出題範囲</h2>
-  <div class="card">
-    <div class="set"><label>プリセット</label>${seg('set', 'preset', [['0-5', '0〜5F'], ['0-7', '0〜7F'], ['0-12', '0〜12F'], ['5-12', '5〜12F']], s.min + '-' + s.max)}</div>
-    <div class="set"><label>フレット</label><div class="row">
+    ${row(scope, 'min', 'プリセット', seg('set', 'preset', [['0-5', '0〜5F'], ['0-7', '0〜7F'], ['0-12', '0〜12F'], ['5-12', '5〜12F']], s.min + '-' + s.max))}
+    ${row(scope, 'min', 'フレット', `<div class="row">
       <select id="selMin" aria-label="最小フレット">${fretOptions(0, 12, s.min)}</select><span class="muted">〜</span>
-      <select id="selMax" aria-label="最大フレット">${fretOptions(3, 15, s.max)}</select></div></div>
-    <div class="set"><label>弦</label><div class="seg">${[1, 2, 3, 4, 5, 6].map(n =>
-      `<button class="${s.strings.includes(n) ? 'on' : ''}" data-act="string" data-v="${n}">${n}</button>`).join('')}</div></div>
-    <p class="muted" style="margin:6px 0 0">コードのモードは，範囲内に収まるフォームから出題する（弦の設定は使わない）．</p>
-  </div>
-  <h2>練習</h2>
-  <div class="card">
-    <div class="set"><label>1回の問題数</label>${seg('set', 'perRound', [[10, '10'], [20, '20'], [30, '30'], [50, '50']], s.perRound)}</div>
-    <div class="set"><label>苦手を多めに出す</label>${seg('set', 'smart', [[true, 'ON'], [false, 'OFF']], s.smart)}</div>
+      <select id="selMax" aria-label="最大フレット">${fretOptions(3, 15, s.max)}</select></div>`)}
+    ${strings}
+    ${scope ? '' : '<p class="muted" style="margin:6px 0 0">コードのモードは，範囲内に収まるフォームから出題する（弦の設定は使わない）．</p>'}
+  </div>`;
+}
+
+/**
+ * 練習のカードを作る．モードを選んでいるときは，問題数と苦手優先だけを表示する．
+ * @param {string|null} scope 対象のモード ID
+ * @param {object} s 対象の実際の設定
+ * @returns {string} HTML 文字列
+ */
+function practiceCard(scope, s) {
+  const global = scope ? '' : `
     <div class="set"><label>音名表記</label>${seg('set', 'naming', [['en', 'C D E'], ['ja', 'ドレミ']], s.naming)}</div>
     <div class="set"><label>構成音の答え方</label>${seg('set', 'tonesBy', [['mix', 'ミックス'], ['note', '音名'], ['deg', '度数']], s.tonesBy)}</div>
-    <div class="set"><label>音を鳴らす</label>${seg('set', 'sound', [[true, 'ON'], [false, 'OFF']], s.sound)}</div>
-  </div>
-  <h2>リズム</h2>
+    <div class="set"><label>音を鳴らす</label>${seg('set', 'sound', [[true, 'ON'], [false, 'OFF']], s.sound)}</div>`;
+  return `<h2>練習</h2>
+  <div class="card">
+    ${row(scope, 'perRound', '1回の問題数', seg('set', 'perRound', [[10, '10'], [20, '20'], [30, '30'], [50, '50']], s.perRound))}
+    ${row(scope, 'smart', '苦手を多めに出す', seg('set', 'smart', [[true, 'ON'], [false, 'OFF']], s.smart))}${global}
+  </div>`;
+}
+
+/**
+ * 共通の設定でだけ表示するカード（リズム，進捗データ）を作る．
+ * @param {object} s 共通の設定
+ * @returns {string} HTML 文字列
+ */
+function globalCards(s) {
+  return `<h2>リズム</h2>
   <div class="card">
     <div class="set"><label>遅延補正</label><div class="row">
       <button class="mini" data-act="lat" data-v="-5">−</button><b>${s.latency}ms</b>
@@ -81,8 +170,22 @@ export function renderSettings(el) {
     <button class="btn sub" data-act="import">進捗を読み込む</button>
     <button class="btn danger" data-act="reset">進捗をリセット</button>
   </div>`;
-  el.querySelector('#selMin').onchange = e => setRange(el, +e.target.value, S().max);
-  el.querySelector('#selMax').onchange = e => setRange(el, S().min, +e.target.value);
+}
+
+/**
+ * 設定画面を描画する．ハッシュで対象のモードを指定したときは，そのモードだけの設定を編集する．
+ * @param {HTMLElement} el 描画先の要素
+ * @returns {void}
+ */
+export function renderSettings(el) {
+  const scope = settingScope();
+  const s = settingsFor(scope);
+  el.innerHTML = scopeCard(scope) + assistCard(scope, s) + rangeCard(scope, s) + practiceCard(scope, s) + (scope ? '' : globalCards(s));
+  el.querySelector('#selScope').onchange = e => { location.hash = e.target.value ? '#/settings?m=' + e.target.value : '#/settings'; };
+  const selMin = el.querySelector('#selMin');
+  if (!selMin) return;
+  selMin.onchange = e => setRange(el, +e.target.value, settingsFor(scope).max);
+  el.querySelector('#selMax').onchange = e => setRange(el, settingsFor(scope).min, +e.target.value);
 }
 
 /**
@@ -94,7 +197,7 @@ export function renderSettings(el) {
  */
 function setRange(el, min, max) {
   if (max - min < 3) alert('3フレット以上の範囲にしてください');
-  else { S().min = min; S().max = max; save(); }
+  else { const m = settingScope(); writeSetting(m, 'min', min); writeSetting(m, 'max', max); save(); }
   renderSettings(el);
 }
 
@@ -124,8 +227,9 @@ export function handleSettingsClick(e, el) {
   if (!b) return false;
   const act = b.dataset.act;
   const v = b.dataset.v;
-  if (act === 'set') applySetting(b.dataset.k, v);
-  else if (act === 'string') toggleString(+v);
+  if (act === 'set') applySetting(settingScope(), b.dataset.k, v);
+  else if (act === 'string') toggleString(settingScope(), +v);
+  else if (act === 'clearMode') clearOverrides(settingScope());
   else if (act === 'lat') S().latency = Math.max(-300, Math.min(500, S().latency + +v));
   else if (act === 'export') { download(); return true; }
   else if (act === 'import') { document.getElementById('importFile').click(); return true; }
@@ -140,17 +244,34 @@ export function handleSettingsClick(e, el) {
 
 /**
  * セグメントボタンの設定値を反映する．
+ * @param {string|null} scope 対象のモード ID（null なら共通の設定）
  * @param {string} k 設定名
  * @param {string} v ボタンの値
  * @returns {void}
  */
-function applySetting(k, v) {
-  if (k === 'preset') { const [a, b] = v.split('-').map(Number); S().min = a; S().max = b; }
-  else if (k === 'perRound') S().perRound = +v;
-  else if (k === 'assistPreset') Object.assign(S(), PRESETS[v].v);
-  else if (BOOL_KEYS.includes(k)) S()[k] = v === 'true';
-  else S()[k] = v;
-  if (k === 'naturalOnly' && S().naturalOnly && S().landmark === 'natural') S().landmark = 'ceg';
+function applySetting(scope, k, v) {
+  const put = (key, val) => writeSetting(scope, key, val);
+  if (k === 'preset') { const [a, b] = v.split('-').map(Number); put('min', a); put('max', b); }
+  else if (k === 'perRound') put('perRound', +v);
+  else if (k === 'assistPreset') applyPreset(scope, PRESETS[v].v);
+  else if (BOOL_KEYS.includes(k)) put(k, v === 'true');
+  else put(k, v);
+  const s = settingsFor(scope);
+  if (s.naturalOnly && s.landmark === 'natural') put('landmark', 'ceg');
+}
+
+/**
+ * 初心者サポートのプリセットを反映する．モードを選んでいるときは，そのモードで使う項目だけを書き込む．
+ * @param {string|null} scope 対象のモード ID
+ * @param {object} preset プリセットの値（項目名 → 値）
+ * @returns {void}
+ */
+function applyPreset(scope, preset) {
+  const keys = scope ? settingKeys(scope) : null;
+  for (const [k, val] of Object.entries(preset)) {
+    if (keys && !keys.includes(k)) continue;
+    writeSetting(scope, k, Array.isArray(val) ? [...val] : val);
+  }
 }
 
 /** ON/OFF（真偽値）として保存する設定． */
@@ -158,13 +279,15 @@ const BOOL_KEYS = ['smart', 'sound', 'naturalOnly', 'openLabels', 'explain', 'st
 
 /**
  * 出題する弦の ON/OFF を切り替える（最低1本は残す）．
+ * @param {string|null} scope 対象のモード ID（null なら共通の設定）
  * @param {number} n 弦番号
  * @returns {void}
  */
-function toggleString(n) {
-  const arr = S().strings;
+function toggleString(scope, n) {
+  const arr = [...settingsFor(scope).strings];
   if (arr.includes(n)) { if (arr.length > 1) arr.splice(arr.indexOf(n), 1); }
   else { arr.push(n); arr.sort(); }
+  writeSetting(scope, 'strings', arr);
 }
 
 /**

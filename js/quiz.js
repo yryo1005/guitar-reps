@@ -182,6 +182,7 @@ function render() {
       <a class="quit" href="#/">✕ やめる</a>
       <div class="prog"><i style="width:${quiz.n / quiz.total * 100}%"></i></div>
       <span class="muted">${quiz.n}/${quiz.total}　✓${quiz.correct}</span>
+      <a class="quit gear" href="#/settings?m=${quiz.mode}" aria-label="このモードの設定">⚙</a>
     </div>
     <div class="prompt">${esc(v.prompt)}</div>
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
@@ -218,6 +219,7 @@ function renderResult(r) {
     h += `<h2>間違えた問題</h2><div class="card"><ul class="list">${r.misses.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>`;
   }
   h += `<div class="stack"><button class="btn" data-act="again" data-mode="${r.mode}">もう一回</button>
+        <a class="btn sub" href="#/settings?m=${r.mode}">このモードの設定</a>
         <a class="btn sub" href="#/">ホームへ</a></div>`;
   view.innerHTML = h;
 }

@@ -2,7 +2,7 @@
  * 度数モード：度数当て（interval），度数位置探し（interval-find），耳で度数（ear）．
  */
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
-import { state } from '../store.js';
+import { state, S } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
 import { positions } from './fret.js';
@@ -29,6 +29,67 @@ function ivButtons(answer, fb) {
  */
 function ivLabel(iv) {
   return `${IV[iv].k}（${IV[iv].ja}）`;
+}
+
+/** C から数えたときの各音程の音名（半音数をインデックスとする）． */
+const FROM_C = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+/** 音程ごとの響きと使われ方の短い説明（半音数をインデックスとする）． */
+const IV_ROLE = [
+  '同じ音名の1オクターブ上．',
+  'いちばん狭い音程で，ぶつかり合う鋭い響き．',
+  'ドとレの関係．スケールを1つ進む「全音」．',
+  'マイナーコードの暗さを決める音（♭3）．',
+  'メジャーコードの明るさを決める音（3）．',
+  'ドとファの関係．ベースが4度上がる進行でおなじみ．',
+  '全音3つ分の不安定な響き（トライトーン）．ディミニッシュの音．',
+  'ドとソの関係．パワーコードの響き（R と 5）．',
+  'オーギュメント（C+）の♯5と同じ高さの音．マイナー・スケールの6番目の音．',
+  'ドとラの関係．シックス・コード（C6）の6．',
+  'セブンスコード（C7）の♭7．',
+  'メジャーセブンス（CM7）の7．ルートの半音下．'
+];
+
+/**
+ * 度数の種類（長，短，完全，減）の説明を作る．
+ * @param {number} iv 音程（0〜11．0 は完全8度）
+ * @returns {string} 説明（複数行）
+ */
+export function intervalQuality(iv) {
+  const n = iv === 0 ? 12 : iv;
+  const name = IV[iv].ja;
+  const num = name.replace(/^\D+/, '').replace('度', '');
+  const lines = [`${IV[iv].k}＝${name}：半音${n}個．C から数えると C→${FROM_C[iv]}．${IV_ROLE[iv]}`];
+  if (name.startsWith('完全')) {
+    lines.push(`1・4・5・8度は「完全」．長・短の区別がなく，よく溶け合う響きになる．`);
+  } else if (name.startsWith('長')) {
+    lines.push(`メジャー・スケールの${num}番目の音が長${num}度．半音1つ狭いと短${num}度（${IV[iv - 1].k}）．`);
+  } else if (name.startsWith('短')) {
+    lines.push(`長${num}度（${IV[iv + 1].k}）を半音下げた音．半音1つ広いと長${num}度になる．`);
+  } else {
+    lines.push('完全5度を半音下げた音．増4度（完全4度を半音上げた音）とも呼ぶ．');
+  }
+  lines.push('覚え方：R からメジャー・スケールで数えた音が「長」か「完全」．それを半音下げると，長は「短」，完全は「減」になる．');
+  return lines.join('\n');
+}
+
+/**
+ * 指板の上での R と ● の位置関係を説明する．
+ * @param {{s:number,f:number}} r ルートの位置
+ * @param {{s:number,f:number}} t 対象の位置
+ * @returns {string} 説明（1行）
+ */
+export function shapeText(r, t) {
+  const ds = r.s - t.s;
+  const df = t.f - r.f;
+  const strWord = ds === 0 ? '同じ弦' : `${Math.abs(ds)}本${ds > 0 ? '高い' : '低い'}弦`;
+  const fretWord = df === 0 ? '同じフレット' : `${Math.abs(df)}フレット${df > 0 ? '先（ボディ側）' : '手前（ヘッド側）'}`;
+  const lo = Math.min(r.s, t.s);
+  const hi = Math.max(r.s, t.s);
+  const crossB = lo <= 2 && hi >= 3;
+  const shift = ds > 0 ? '先（ボディ側）' : '手前（ヘッド側）';
+  const tip = crossB ? `　3弦と2弦の間をまたぐので，他の弦の組より1フレット${shift}にずれる．` : '';
+  return `形：R から${strWord}の${fretWord}．${tip}`;
 }
 
 /**
@@ -110,7 +171,8 @@ export const interval = {
     pluck(midi(q.r.s, q.r.f));
     pluck(midi(q.t.s, q.t.f), 0.35);
     const val = +v;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
+    const extra = S().explain ? intervalQuality(q.iv) + '\n' + shapeText(q.r, q.t) : '';
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra };
   },
 
   /**
@@ -170,7 +232,8 @@ export const intervalFind = {
     const same = v.s === q.r.s && v.f === q.r.f;
     const got = same ? 'R' : IV[ivBetween(rm, vm)].k;
     const ok = !same && ivBetween(rm, vm) === q.iv;
-    return { ok, val: v, got, msg: ok ? ivLabel(q.iv) : `タップしたのは ${got}．${IV[q.iv].k} は緑の位置` };
+    const extra = S().explain ? intervalQuality(q.iv) + (ok && !same ? '\n' + shapeText(q.r, v) : '') : '';
+    return { ok, val: v, got, msg: ok ? ivLabel(q.iv) : `タップしたのは ${got}．${IV[q.iv].k} は緑の位置`, extra };
   },
 
   /**
@@ -240,7 +303,7 @@ export const ear = {
   judge(q, v) {
     this.play(q);
     const val = +v;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: S().explain ? intervalQuality(q.iv) : '' };
   },
 
   /**
