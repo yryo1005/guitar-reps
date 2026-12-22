@@ -1,0 +1,346 @@
+"""Guitar Reps の E2E テスト.
+
+ローカルサーバー（python -m http.server）でアプリを配信し, ヘッドレス Chromium で
+スマホ幅（390px）の表示, 各モードの動作, 保存・移行, コンソールエラーの有無を検証する.
+スクリーンショットは outputs/screenshots/ に保存する.
+
+実行方法:
+    .venv_e2e/bin/python -m pytest tests -q
+"""
+import json
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright, Page
+
+ROOT = Path(__file__).resolve().parent.parent
+SHOTS = ROOT / "outputs" / "screenshots"
+QUIZ_MODES = ["note", "find", "interval", "interval-find", "ear", "chord", "chord-tones", "chord-degree"]
+
+
+def free_port() -> int:
+    """空いている TCP ポート番号を返す.
+
+    Returns:
+        int: 使用可能なポート番号.
+    """
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="session")
+def base_url():
+    """リポジトリ直下を配信するローカルサーバーを起動し, その URL を返す.
+
+    Yields:
+        str: 'http://localhost:{port}/' 形式の URL.
+    """
+    port = free_port()
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.8)
+    yield f"http://localhost:{port}/"
+    proc.terminate()
+
+
+@pytest.fixture(scope="session")
+def browser():
+    """自動再生を許可したヘッドレス Chromium を起動する.
+
+    Yields:
+        playwright.sync_api.Browser: ブラウザ.
+    """
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        yield b
+        b.close()
+
+
+@pytest.fixture()
+def page(browser, base_url):
+    """390x844 のモバイル相当のページを作り, コンソールエラーを収集する.
+
+    テスト終了時にコンソールエラー・ページ例外が無いことを検証する.
+
+    Yields:
+        Page: 新しいページ（属性 errors にエラーのリストを持つ）.
+    """
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=False)
+    pg = ctx.new_page()
+    errors = []
+    pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    pg.errors = errors
+    pg.base = base_url
+    yield pg
+    ctx.close()
+    assert errors == [], "\n".join(errors)
+
+
+def shot(pg: Page, name: str, full: bool = False) -> None:
+    """スクリーンショットを保存する.
+
+    Args:
+        pg (Page): 対象のページ.
+        name (str): ファイル名（拡張子なし）.
+        full (bool): ページ全体を撮る場合 True.
+    """
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    pg.screenshot(path=str(SHOTS / f"{name}.png"), full_page=full)
+
+
+def goto(pg: Page, route: str = "") -> None:
+    """アプリの指定ルートを開く.
+
+    Args:
+        pg (Page): 対象のページ.
+        route (str): ハッシュのルート名（例: 'note'）.
+    """
+    pg.goto(pg.base + "#/" + route)
+    pg.wait_for_selector("#view > *")
+
+
+def set_settings(pg: Page, **kw) -> None:
+    """localStorage の設定を書き換えてから再読み込みする.
+
+    Args:
+        pg (Page): 対象のページ.
+        **kw: 上書きする設定項目.
+    """
+    pg.evaluate(
+        """kw => { const s = JSON.parse(localStorage.getItem('guitarReps.v1') || '{"v":1}');
+                   s.settings = Object.assign(s.settings || {}, kw);
+                   localStorage.setItem('guitarReps.v1', JSON.stringify(s)); }""",
+        kw,
+    )
+    pg.reload()
+    pg.wait_for_selector("#view > *")
+
+
+def answer_once(pg: Page) -> None:
+    """表示中の問題に1回答える（ボタン・タップ・複数選択のいずれにも対応）.
+
+    Args:
+        pg (Page): 出題画面を表示中のページ.
+    """
+    if pg.locator(".hit").count():
+        pg.locator(".hit").first.click(force=True)
+    elif pg.locator('[data-act="submit"]').count():
+        btns = pg.locator(".ans")
+        for i in (0, 4, 7):
+            btns.nth(i).click()
+        pg.click('[data-act="submit"]')
+    else:
+        pg.locator(".ans").first.click()
+    pg.wait_for_selector(".fbmsg.ok, .fbmsg.ng")
+
+
+def stored(pg: Page) -> dict:
+    """保存データを取得する.
+
+    Returns:
+        dict: localStorage の guitarReps.v1 を JSON として読んだもの.
+    """
+    return json.loads(pg.evaluate("localStorage.getItem('guitarReps.v1')") or "null")
+
+
+def test_home_mobile(page):
+    """ホームが 390px 幅で横スクロールなしに表示され, 全モードへのリンクがある."""
+    goto(page)
+    assert page.locator("a.mode").count() == 9
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    shot(page, "01_home", full=True)
+
+
+def test_music_theory(page):
+    """コードフォームの構成音が, コードの定義と一致する."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const m = await import('./js/music.js');
+            const bad = [];
+            const vs = m.voicingsInRange(0, 15);
+            for (const v of vs) {
+              const want = m.CHORD_TYPES[v.type].tones.map(t => t[0]).sort((a,b)=>a-b).join(',');
+              const got = [...new Set(v.notes.map(n => n.semi))].sort((a,b)=>a-b).join(',');
+              if (want !== got || v.notes.some(n => !n.deg || n.f < 0)) bad.push(m.chordName(v.rootPc, v.type) + v.form + v.r);
+            }
+            return {n: vs.length, bad, am7: m.chordName(9, 'm7'),
+                    pcs: m.chordPcs(0, 'm7'), e: m.voicing('maj', 'E', 0).rootPc};
+        }"""
+    )
+    assert res["bad"] == []
+    assert res["n"] > 100
+    assert res["am7"] == "Am7"
+    assert res["pcs"] == [0, 3, 7, 10]
+    assert res["e"] == 4
+
+
+@pytest.mark.parametrize("mode", QUIZ_MODES)
+def test_quiz_modes(page, mode):
+    """各モードをハッシュで直接開き, 3問答えると統計とレップ数が記録される."""
+    goto(page, mode)
+    shot(page, f"10_{mode}_question")
+    for i in range(3):
+        answer_once(page)
+        if i == 0:
+            shot(page, f"11_{mode}_feedback")
+        page.wait_for_function("document.querySelector('.fbmsg') && !document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=4000)
+    st = stored(page)
+    total = sum(v["a"] for v in st["stats"][mode].values())
+    assert total == 3
+    assert sum(d["a"] for d in st["days"].values()) == 3
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_full_round_and_result(page):
+    """10問のラウンドを最後まで解くと結果画面と履歴が出る. 2回目は直近平均と比較される."""
+    goto(page)
+    set_settings(page, perRound=10)
+    goto(page, "interval")
+    for rnd in range(2):
+        if rnd:
+            page.click('[data-act="again"]')
+        for _ in range(10):
+            answer_once(page)
+            page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=4000)
+        page.wait_for_selector("text=の結果")
+    assert page.locator("text=直近1回の平均").count() == 1
+    shot(page, "20_result", full=True)
+    assert len(stored(page)["rounds"]) == 2
+
+
+def tap_session(page: Page, bpm: int, offs_beats: float, n_beats: int) -> None:
+    """カウントイン後, 拍に合わせてパッドを自動タップする（タイミングは概算）.
+
+    Args:
+        page (Page): リズム演奏画面を表示中のページ.
+        bpm (int): テンポ.
+        offs_beats (float): 拍頭からタップするまでの拍数（裏拍なら 0.5）.
+        n_beats (int): タップする拍数.
+    """
+    spb = 60 / bpm
+    box = page.locator(".pad").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    time.sleep(0.4 + 4 * spb + offs_beats * spb)
+    start = time.perf_counter()
+    for i in range(n_beats):
+        while time.perf_counter() - start < i * spb:
+            time.sleep(0.001)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.up()
+
+
+def test_rhythm_session(page):
+    """リズム練習（裏拍, 160BPM, 4小節）を行うと結果が保存され, 進捗に推移が出る."""
+    goto(page)
+    set_settings(page, bpm=160, bars=4, pattern="off8")
+    goto(page, "rhythm")
+    shot(page, "30_rhythm_setup", full=True)
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector(".pad")
+    shot(page, "31_rhythm_play")
+    # 各目標時刻の +10ms（偶数打）/ +50ms（奇数打）に相当する入力を与え, 最後の2打は入力しない.
+    page.evaluate(
+        """async () => {
+            const r = await import('./js/rhythm.js');
+            const a = await import('./js/audio.js');
+            const s = r.currentSession();
+            const ts = a.getCtx().getOutputTimestamp();
+            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
+            s.targets.slice(0, -2).forEach((tg, i) => r.onTap({timeStamp: perf(tg.t) + (i % 2 ? 50 : 10)}));
+            r.onTap({timeStamp: perf(s.targets[0].t) + 500});   // どの目標にも近くない余分なタップ
+        }"""
+    )
+    page.wait_for_selector("text=1打ごとのズレ", timeout=15000)
+    shot(page, "32_rhythm_result", full=True)
+    st = stored(page)
+    assert len(st["rhythm"]) == 1
+    r = st["rhythm"][0]
+    assert r["n"] == 16 and r["pattern"] == "off8" and r["bpm"] == 160
+    assert (r["perfect"], r["good"], r["miss"], r["extra"]) == (7, 7, 2, 1)
+    assert abs(r["mean"] - 30) < 1 and abs(r["sd"] - 20) < 1
+    goto(page, "progress")
+    assert page.locator("svg.tchart").count() == 1
+    shot(page, "40_progress", full=True)
+
+
+def test_calibration(page):
+    """キャリブレーションで測定した値を保存すると, 設定の遅延補正に反映される."""
+    goto(page, "calibrate")
+    page.click('[data-act="calstart"]')
+    page.wait_for_selector(".pad")
+    tap_session(page, 100, 0.0, 16)
+    page.wait_for_selector('[data-act="calsave"]', timeout=8000)
+    shot(page, "33_calibration_result")
+    v = int(page.get_attribute('[data-act="calsave"]', "data-v"))
+    page.click('[data-act="calsave"]')
+    page.wait_for_selector("text=遅延補正")
+    assert stored(page)["settings"]["latency"] == v
+
+
+def test_settings_export_import_reset(page, tmp_path):
+    """設定の変更, 進捗の書き出し・読み込み・リセットが動作する."""
+    goto(page, "note")
+    answer_once(page)
+    goto(page, "settings")
+    page.click('[data-act="set"][data-k="naming"][data-v="ja"]')
+    page.click('[data-act="string"][data-v="6"]')
+    assert stored(page)["settings"]["naming"] == "ja"
+    assert 6 not in stored(page)["settings"]["strings"]
+    shot(page, "50_settings", full=True)
+
+    with page.expect_download() as dl:
+        page.click('[data-act="export"]')
+    path = tmp_path / "backup.json"
+    dl.value.save_as(path)
+    data = json.loads(path.read_text())
+    assert data["v"] == 1 and sum(v["a"] for v in data["stats"]["note"].values()) == 1
+
+    page.on("dialog", lambda d: d.accept())
+    page.click('[data-act="reset"]')
+    assert stored(page)["stats"]["note"] == {}
+    assert stored(page)["settings"]["naming"] == "ja"
+
+    page.set_input_files("#importFile", str(path))
+    page.wait_for_function("JSON.parse(localStorage.getItem('guitarReps.v1')).stats.note['1-0'] || Object.keys(JSON.parse(localStorage.getItem('guitarReps.v1')).stats.note).length")
+    assert sum(v["a"] for v in stored(page)["stats"]["note"].values()) == 1
+
+
+def test_legacy_migration(page):
+    """プロトタイプのデータ（fretTrainer.v1）が新しい形式に取り込まれる."""
+    page.goto(page.base)
+    legacy = {
+        "v": 1,
+        "settings": {"min": 0, "max": 7, "strings": [1, 2, 3], "naming": "ja", "sound": False, "perRound": 30, "smart": True},
+        "stats": {"note": {"1-3": {"a": 4, "c": 3, "t": 8000}}, "find": {}, "interval": {"7": {"a": 2, "c": 2, "t": 3000}}},
+        "days": {"2026-12-20": {"a": 6, "c": 5}},
+        "rounds": [{"mode": "note", "date": "2026-12-20", "n": 4, "c": 3, "ms": 8000}],
+    }
+    page.evaluate("d => { localStorage.clear(); localStorage.setItem('fretTrainer.v1', JSON.stringify(d)); }", legacy)
+    page.goto(page.base + "#/progress")
+    page.reload()
+    page.wait_for_selector("text=総レップ数")
+    page.evaluate("import('./js/store.js').then(m => m.save())")
+    st = stored(page)
+    assert st["settings"]["max"] == 7 and st["settings"]["naming"] == "ja"
+    assert st["stats"]["note"]["1-3"]["a"] == 4
+    assert "chord" in st["stats"] and st["rhythm"] == []
+    assert page.locator("text=6").first.is_visible()
+
+
+def test_pwa_assets(page):
+    """manifest とアイコン, Service Worker が配信され, SW が登録される."""
+    goto(page)
+    for p in ["manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "sw.js"]:
+        assert page.request.get(page.base + p).ok, p
+    ok = page.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+    assert ok

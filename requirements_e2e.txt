@@ -1,0 +1,8 @@
+# E2E テスト（ローカルサーバー上のアプリをヘッドレス Chromium で検証）
+playwright==1.49.1
+pytest==8.3.4
+pytest-playwright==0.6.2
+# Jupyter（全環境共通）
+ipykernel
+jupyter
+nbconvert

@@ -1,0 +1,60 @@
+/**
+ * ホーム画面：今日のレップ数・連続日数と，カテゴリ別の練習モード一覧．
+ */
+import { MODES, CATEGORIES, RHYTHM_INFO } from '../modes/index.js';
+import { S, state, today } from '../store.js';
+import { PATTERNS, lagText } from '../rhythm.js';
+import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
+
+/**
+ * 出題形式モードのカードを作る．
+ * @param {object} m モード定義
+ * @returns {string} HTML 文字列
+ */
+function quizCard(m) {
+  const t = sumTable(state.stats[m.id] || {});
+  return `<a class="card mode" href="#/${m.id}">
+    <div class="ic">${m.ic}</div>
+    <div class="tx"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></div>
+    <div class="acc"><b>${t.a ? pct(t.c / t.a) : '—'}</b>${t.a}問</div>
+  </a>`;
+}
+
+/**
+ * リズム練習のカードを作る（直近のセッションの平均ズレを表示）．
+ * @returns {string} HTML 文字列
+ */
+function rhythmCard() {
+  const last = state.rhythm[state.rhythm.length - 1];
+  const right = last
+    ? `<b>${Math.round(last.mean)}ms</b>${esc(PATTERNS[last.pattern] ? PATTERNS[last.pattern].short : '')} ${last.bpm}`
+    : '<b>—</b>未実施';
+  return `<a class="card mode" href="#/rhythm">
+    <div class="ic">${RHYTHM_INFO.ic}</div>
+    <div class="tx"><b>${RHYTHM_INFO.name}</b><small>${esc(RHYTHM_INFO.desc)}</small></div>
+    <div class="acc" title="${last ? esc(lagText(last.mean)) : ''}">${right}</div>
+  </a>`;
+}
+
+/**
+ * ホーム画面を描画する．
+ * @param {HTMLElement} el 描画先の要素
+ * @returns {void}
+ */
+export function renderHome(el) {
+  const td = state.days[today()] || { a: 0, c: 0 };
+  let h = `<div class="stats3">
+    <div class="stat"><b>${td.a}</b><small>今日のレップ</small></div>
+    <div class="stat"><b>${td.a ? pct(td.c / td.a) : '—'}</b><small>今日の正答率</small></div>
+    <div class="stat"><b>${streak()}<span class="fire">🔥</span></b><small>連続日数</small></div>
+  </div>`;
+  for (const cat of CATEGORIES) {
+    h += `<h2>${esc(cat.name)}</h2><div class="stack">`;
+    for (const id of cat.modes) h += id === 'rhythm' ? rhythmCard() : quizCard(MODES[id]);
+    h += '</div>';
+  }
+  const s = S();
+  h += `<p class="muted">範囲：${fretLabel(s.min)}〜${s.max}F ／ 弦：${s.strings.join(',')} ／ 1回${s.perRound}問${s.smart ? ' ／ 苦手優先ON' : ''}<br>
+  進捗はこの端末のブラウザに自動保存される（設定からバックアップ可能）．</p>`;
+  el.innerHTML = h;
+}

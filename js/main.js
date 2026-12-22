@@ -1,0 +1,113 @@
+/**
+ * エントリポイント：ハッシュルーティング，ナビゲーション，イベントの振り分け，Service Worker の登録．
+ *
+ * ルート一覧：
+ *   #/            ホーム
+ *   #/{モードID}  出題形式の練習（note, find, interval, interval-find, ear, chord, chord-tones, chord-degree）
+ *   #/rhythm      リズム練習
+ *   #/calibrate   遅延キャリブレーション
+ *   #/progress    進捗
+ *   #/settings    設定
+ */
+import { MODES } from './modes/index.js';
+import { startQuiz, stopQuiz, isActive, handleClick as quizClick } from './quiz.js';
+import {
+  renderRhythmSetup, renderCalibrate, handleRhythmClick, stopRhythm, isRunning, onTap
+} from './rhythm.js';
+import { renderHome } from './views/home.js';
+import { renderProgress, handleProgressClick } from './views/progress.js';
+import { renderSettings, handleSettingsClick, importFile } from './views/settings.js';
+
+const view = document.getElementById('view');
+
+/** ナビに表示しないルート → 強調するナビ項目． */
+const NAV_OF = { calibrate: 'settings' };
+
+/**
+ * 現在のハッシュからルート名を取り出す．
+ * @returns {string} ルート名（ホームは空文字）
+ */
+function currentRoute() {
+  return location.hash.replace(/^#\/?/, '').split('?')[0];
+}
+
+/**
+ * ナビゲーションの強調表示を更新する．
+ * @param {string} p 'home' | 'progress' | 'settings'
+ * @returns {void}
+ */
+function setNav(p) {
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === p));
+}
+
+/**
+ * ハッシュに応じて画面を切り替える．進行中の練習は止める．
+ * @returns {void}
+ */
+function route() {
+  stopQuiz();
+  stopRhythm();
+  const r = currentRoute();
+  window.scrollTo(0, 0);
+  if (MODES[r]) { setNav('home'); startQuiz(r, view); return; }
+  if (r === 'rhythm') { setNav('home'); renderRhythmSetup(view); return; }
+  if (r === 'progress') { setNav('progress'); renderProgress(view); return; }
+  if (r === 'settings') { setNav('settings'); renderSettings(view); return; }
+  if (r === 'calibrate') { setNav(NAV_OF.calibrate); renderCalibrate(view); return; }
+  setNav('home');
+  renderHome(view);
+}
+
+/**
+ * 画面内のクリックを，現在のページの処理へ振り分ける．
+ * @param {MouseEvent} e クリックイベント
+ * @returns {void}
+ */
+function onViewClick(e) {
+  const r = currentRoute();
+  const again = e.target.closest('[data-act="again"]');
+  if (again) { startQuiz(again.dataset.mode, view); window.scrollTo(0, 0); return; }
+  if (MODES[r]) { quizClick(e); return; }
+  if (r === 'rhythm' || r === 'calibrate') { handleRhythmClick(e); return; }
+  if (r === 'progress') { handleProgressClick(e, view); return; }
+  if (r === 'settings') handleSettingsClick(e, view);
+}
+
+/**
+ * ナビのクリック時，練習中なら中断の確認をする．
+ * @param {MouseEvent} e クリックイベント
+ * @returns {void}
+ */
+function onNavClick(e) {
+  const a = e.target.closest('a[data-nav]');
+  if (!a) return;
+  if ((isActive() || isRunning()) && !confirm('練習を中断しますか？（ここまでの回答は記録済みです）')) {
+    e.preventDefault();
+    return;
+  }
+  if (a.getAttribute('href') === location.hash || (a.dataset.nav === 'home' && !currentRoute())) route();
+}
+
+view.addEventListener('click', onViewClick);
+view.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.pad')) return;
+  e.preventDefault();
+  onTap(e);
+});
+document.addEventListener('keydown', e => {
+  if (!isRunning() || e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
+  e.preventDefault();
+  onTap(e);
+});
+document.getElementById('nav').addEventListener('click', onNavClick);
+document.getElementById('importFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) importFile(file, () => renderSettings(view));
+  e.target.value = '';
+});
+window.addEventListener('hashchange', route);
+route();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Service Worker を登録できませんでした', err));
+}

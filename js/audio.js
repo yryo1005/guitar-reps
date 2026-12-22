@@ -1,0 +1,114 @@
+/**
+ * Web Audio API による音の合成（ギターの撥弦音とメトロノームのクリック）．
+ * 音源ファイルは使わない．
+ */
+import { S } from './store.js';
+
+let ctx = null;
+
+/**
+ * AudioContext を取得する（初回はユーザー操作の中で生成し，停止中なら再開する）．
+ * @returns {AudioContext|null} AudioContext（非対応環境では null）
+ */
+export function getCtx() {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Karplus-Strong 法で撥弦音の波形を合成する．
+ * @param {AudioContext} ac AudioContext
+ * @param {number} m MIDI ノート番号
+ * @returns {AudioBuffer} 長さ約1.4秒のモノラル波形
+ */
+function synthPluck(ac, m) {
+  const f = 440 * Math.pow(2, (m - 69) / 12);
+  const sr = ac.sampleRate;
+  const len = Math.floor(sr * 1.4);
+  const N = Math.max(2, Math.round(sr / f));
+  const buf = ac.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  const ring = new Float32Array(N);
+  for (let i = 0; i < N; i++) ring[i] = Math.random() * 2 - 1;
+  let idx = 0;
+  for (let i = 0; i < len; i++) {
+    const nx = (idx + 1) % N;
+    const v = ring[idx];
+    d[i] = v;
+    ring[idx] = 0.996 * 0.5 * (v + ring[nx]);
+    idx = nx;
+  }
+  return buf;
+}
+
+/**
+ * ギターの音を1つ鳴らす（設定で音が OFF なら何もしない）．
+ * @param {number} m MIDI ノート番号
+ * @param {number} [delay=0] 鳴らすまでの遅延（秒）
+ * @param {number} [gain=0.35] 音量
+ * @returns {void}
+ */
+export function pluck(m, delay = 0, gain = 0.35) {
+  if (!S().sound) return;
+  const ac = getCtx();
+  if (!ac) return;
+  const src = ac.createBufferSource();
+  src.buffer = synthPluck(ac, m);
+  const g = ac.createGain();
+  g.gain.value = gain;
+  src.connect(g);
+  g.connect(ac.destination);
+  src.start(ac.currentTime + delay);
+}
+
+/**
+ * 複数の音をストロークのように少しずつずらして鳴らす．
+ * @param {number[]} midis 低音から順の MIDI ノート番号の配列
+ * @param {number} [gap=0.035] 音同士の間隔（秒）
+ * @returns {void}
+ */
+export function strum(midis, gap = 0.035) {
+  midis.forEach((m, i) => pluck(m, i * gap, 0.22));
+}
+
+/**
+ * メトロノームのクリック音を指定時刻に予約する（音の設定に関係なく鳴らす）．
+ * @param {number} time 鳴らす AudioContext 時刻（秒）
+ * @param {boolean} accent 小節頭のアクセントなら true
+ * @param {number} [vol=1] 音量の倍率
+ * @returns {void}
+ */
+export function click(time, accent, vol = 1) {
+  const ac = getCtx();
+  if (!ac) return;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.frequency.value = accent ? 1760 : 1175;
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(0.5 * vol, time + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
+  o.connect(g);
+  g.connect(ac.destination);
+  o.start(time);
+  o.stop(time + 0.06);
+}
+
+/**
+ * 入力イベントの発生時刻を「スピーカーから聞こえている音の AudioContext 時刻」に換算する．
+ * getOutputTimestamp() が使える場合は出力遅延を含めて対応付け，使えない場合は
+ * currentTime から出力遅延を差し引いて近似する．
+ * @param {Event} e pointerdown / keydown イベント
+ * @returns {number} AudioContext 時刻（秒）
+ */
+export function eventAudioTime(e) {
+  const ac = getCtx();
+  const ts = ac.getOutputTimestamp ? ac.getOutputTimestamp() : null;
+  if (ts && ts.performanceTime > 0) return ts.contextTime + (e.timeStamp - ts.performanceTime) / 1000;
+  const lat = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+  return ac.currentTime - lat - (performance.now() - e.timeStamp) / 1000;
+}

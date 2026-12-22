@@ -1,0 +1,240 @@
+/**
+ * 進捗データと設定の保存（localStorage）．
+ * データは versioned JSON（v フィールド）で保持し，読み込み時にマイグレーションする．
+ */
+
+/** 保存キー．同一オリジンの他リポジトリと衝突しないよう接頭辞を付ける． */
+export const KEY = 'guitarReps.v1';
+/** プロトタイプ（index.html 仮版）の保存キー．初回起動時に取り込む． */
+const LEGACY_KEY = 'fretTrainer.v1';
+/** 現在のデータ形式のバージョン． */
+export const VERSION = 1;
+
+/** 1問ごとの統計を持つ練習モードの ID． */
+export const QUIZ_MODE_IDS = [
+  'note', 'find', 'interval', 'interval-find', 'ear', 'chord', 'chord-tones', 'chord-degree'
+];
+
+const MAX_ROUNDS = 300;
+const MAX_RHYTHM = 300;
+
+/**
+ * 初期状態のデータを作る．
+ * @returns {object} 既定値で埋めた状態オブジェクト
+ */
+export function defaults() {
+  const stats = {};
+  for (const id of QUIZ_MODE_IDS) stats[id] = {};
+  return {
+    v: VERSION,
+    settings: {
+      min: 0, max: 12, strings: [1, 2, 3, 4, 5, 6], naming: 'en', sound: true,
+      perRound: 20, smart: true, tonesBy: 'mix',
+      bpm: 80, pattern: 'q', bars: 8, latency: 0
+    },
+    stats,
+    days: {},
+    rounds: [],
+    rhythm: []
+  };
+}
+
+/**
+ * バージョンごとのマイグレーション関数．キーは移行元のバージョン．
+ * 形式を変更する場合は VERSION を上げ，ここに「旧 → 新」の変換を追加する．
+ * @type {Object<number, function(object): object>}
+ */
+const MIGRATIONS = {
+  // 例：1: s => { s.newField = ...; s.v = 2; return s; }
+};
+
+/**
+ * 任意の版の保存データを現在の形式に変換し，欠けている項目を既定値で補う．
+ * @param {object} raw JSON.parse した保存データ
+ * @returns {object} 現在の形式の状態オブジェクト
+ * @throws {Error} 形式が不正な場合
+ */
+export function migrate(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.v !== 'number') throw new Error('invalid data');
+  let s = JSON.parse(JSON.stringify(raw));
+  while (s.v < VERSION) {
+    const fn = MIGRATIONS[s.v];
+    if (!fn) throw new Error('no migration from v' + s.v);
+    s = fn(s);
+  }
+  if (s.v > VERSION) throw new Error('newer version');
+  return normalize(s);
+}
+
+/**
+ * 現在の版のデータについて，欠けている項目を既定値で補う．
+ * @param {object} s 状態オブジェクト（現在の版）
+ * @returns {object} 補完済みの状態オブジェクト
+ */
+function normalize(s) {
+  const d = defaults();
+  const stats = Object.assign(d.stats, s.stats || {});
+  return {
+    v: VERSION,
+    settings: Object.assign(d.settings, s.settings || {}),
+    stats,
+    days: s.days || {},
+    rounds: Array.isArray(s.rounds) ? s.rounds : [],
+    rhythm: Array.isArray(s.rhythm) ? s.rhythm : []
+  };
+}
+
+/**
+ * プロトタイプ版の保存データを現在の形式へ変換する．
+ * @param {object} old プロトタイプの保存データ（v:1, stats:{note,find,interval}）
+ * @returns {object} 現在の形式の状態オブジェクト
+ */
+function fromLegacy(old) {
+  const s = defaults();
+  const keep = ['min', 'max', 'strings', 'naming', 'sound', 'perRound', 'smart'];
+  for (const k of keep) if (old.settings && k in old.settings) s.settings[k] = old.settings[k];
+  for (const m of ['note', 'find', 'interval']) s.stats[m] = (old.stats && old.stats[m]) || {};
+  s.days = old.days || {};
+  s.rounds = old.rounds || [];
+  return s;
+}
+
+/**
+ * localStorage から状態を読み込む．無い場合はプロトタイプのデータ，それも無ければ既定値を使う．
+ * @returns {object} 状態オブジェクト
+ */
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return migrate(JSON.parse(raw));
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    if (legacy && legacy.v === 1 && legacy.stats) return fromLegacy(legacy);
+  } catch (e) {
+    console.warn('保存データを読み込めませんでした', e);
+  }
+  return defaults();
+}
+
+/** アプリ全体で共有する状態（ES Modules のライブバインディングで参照される）． */
+export let state = load();
+
+/**
+ * 状態を localStorage に保存する．
+ * @returns {void}
+ */
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch (e) {
+    console.warn('保存に失敗しました', e);
+  }
+}
+
+/**
+ * 設定オブジェクトを返す．
+ * @returns {object} state.settings
+ */
+export function S() {
+  return state.settings;
+}
+
+/**
+ * 日付を 'YYYY-MM-DD' のキーにする．
+ * @param {Date} d 日付
+ * @returns {string} 日付キー
+ */
+export function dkey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/**
+ * 今日の日付キーを返す．
+ * @returns {string} 'YYYY-MM-DD'
+ */
+export function today() {
+  return dkey(new Date());
+}
+
+/**
+ * 今日のレップ数（回答数）と正解数を加算する．
+ * @param {number} a 加算する回答数
+ * @param {number} c 加算する正解数
+ * @returns {void}
+ */
+export function addDay(a, c) {
+  const d = state.days[today()] || (state.days[today()] = { a: 0, c: 0 });
+  d.a += a;
+  d.c += c;
+}
+
+/**
+ * 1問の回答結果を記録して保存する．
+ * @param {string} mode 練習モードの ID
+ * @param {string} key 出題項目のキー（ポジション，度数，コード等）
+ * @param {boolean} ok 正解なら true
+ * @param {number} ms 回答時間（ミリ秒）
+ * @returns {void}
+ */
+export function recordAnswer(mode, key, ok, ms) {
+  const t = state.stats[mode] || (state.stats[mode] = {});
+  const st = t[key] || (t[key] = { a: 0, c: 0, t: 0 });
+  st.a++;
+  if (ok) st.c++;
+  st.t += Math.min(Math.round(ms), 15000);
+  addDay(1, ok ? 1 : 0);
+  save();
+}
+
+/**
+ * ラウンドの結果を履歴に追加して保存する．
+ * @param {{mode:string, n:number, c:number, ms:number}} r ラウンドの結果
+ * @returns {void}
+ */
+export function pushRound(r) {
+  state.rounds.push(Object.assign({ date: today() }, r));
+  if (state.rounds.length > MAX_ROUNDS) state.rounds = state.rounds.slice(-MAX_ROUNDS);
+  save();
+}
+
+/**
+ * リズム練習のセッション結果を追加して保存する．
+ * @param {object} sess セッション結果（bpm, pattern, n, perfect, good, miss, extra, mean, sd）
+ * @returns {void}
+ */
+export function pushRhythm(sess) {
+  state.rhythm.push(Object.assign({ date: today() }, sess));
+  if (state.rhythm.length > MAX_RHYTHM) state.rhythm = state.rhythm.slice(-MAX_RHYTHM);
+  save();
+}
+
+/**
+ * 状態を JSON 文字列に書き出す．
+ * @returns {string} 整形済み JSON
+ */
+export function exportJSON() {
+  return JSON.stringify(state, null, 1);
+}
+
+/**
+ * JSON 文字列を読み込み，現在の状態を置き換えて保存する．
+ * @param {string} text 書き出したファイルの内容
+ * @returns {void}
+ * @throws {Error} 形式が不正な場合
+ */
+export function importJSON(text) {
+  const raw = JSON.parse(text);
+  if (!raw || !raw.stats) throw new Error('invalid data');
+  state = migrate(raw);
+  save();
+}
+
+/**
+ * 設定を残して進捗だけを消去する．
+ * @returns {void}
+ */
+export function resetProgress() {
+  const keep = state.settings;
+  state = defaults();
+  state.settings = keep;
+  save();
+}
