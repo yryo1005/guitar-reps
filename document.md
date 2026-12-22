@@ -24,12 +24,15 @@ Guitar Reps は，ギターの指板の音名，度数，コード，リズム�
 │   ├── rhythm.js            # リズム練習（準備画面，タップ判定，キャリブレーション，結果）
 │   ├── rhythm_plan.js       # リズムの進行表（問題ごとのテンポ・課題，目標時刻，クリック）
 │   ├── notation.js          # リズム譜（ランダムな譜面の生成と SVG での描画）
+│   ├── theory.js            # 音楽理論（ダイアトニック・コード，度数表記，コード進行，12音の円）
 │   ├── modes/
 │   │   ├── index.js         # モード一覧とホームのカテゴリ
 │   │   ├── fret.js          # 指板：音名当て，位置探し
 │   │   ├── interval.js      # 度数：度数当て，度数位置探し，耳で度数
 │   │   ├── chord.js         # コード：コード名当て，構成音当て，フォーム内の度数
-│   │   └── scale.js         # スケール：ルートの位置からスケールを順番にタップ
+│   │   ├── scale.js         # スケール：ルートの位置からスケールを順番にタップ
+│   │   ├── diatonic.js      # 理論：ダイアトニック・コード，度数分析
+│   │   └── circle.js        # 理論：円でスケール
 │   └── views/
 │       ├── home.js          # ホーム画面
 │       ├── progress.js      # 進捗画面
@@ -62,6 +65,9 @@ graph TD
   modes --> interval[modes/interval.js]
   modes --> chord[modes/chord.js]
   modes --> scale[modes/scale.js]
+  modes --> diatonic[modes/diatonic.js]
+  modes --> circle[modes/circle.js]
+  diatonic & circle --> theory[theory.js<br>音楽理論]
   fret & interval & chord --> music[music.js<br>音楽理論]
   fret & interval & chord --> pick[pick.js<br>重み付き出題]
   fret & interval & chord --> audio[audio.js<br>音の合成]
@@ -103,6 +109,7 @@ graph TD
 | `#/interval`，`#/interval-find`，`#/ear` | 度数：度数当て，度数位置探し，耳で度数 |
 | `#/chord`，`#/chord-tones`，`#/chord-degree` | コード：コード名当て，構成音当て，フォーム内の度数 |
 | `#/scale` | スケール |
+| `#/diatonic`，`#/analysis`，`#/circle` | 理論：ダイアトニック・コード，度数分析，円でスケール |
 | `#/rhythm` | リズム練習 |
 | `#/calibrate` | 遅延キャリブレーション |
 | `#/progress` | 進捗 |
@@ -165,7 +172,15 @@ w = 0.4 + 5 \left( 1 - \frac{c + 1}{a + 2} \right) + \min \left( \frac{\bar{t}}{
 1問の中で何度もタップする形に対応するため，出題エンジンはモードが `step()` を持つ場合に，タップごとに `step()` を呼び，`true` が返った時点で `judge()` による判定を行う．
 初心者サポートの「スケールの音名」が ON のときは，弾く音名の列と全音・半音の並びを表示し，弾き終えた音と次の音を色分けする．
 
-## 8. リズムの判定
+## 8. 理論（度数でつなぐ）
+
+理論のカテゴリは，コード進行を度数で捉えるための3つのモードからなる．
+ダイアトニック・コードは，キーと度数からコード名を答える問題（例：キー G の IV は？）と，コード名から度数を答える問題（例：キー G の Em は何度？）を出す．トライアドは I から「メジャー・マイナー・マイナー・メジャー」，V から「メジャー・マイナー・ディミニッシュ」と並び，これを「めままめ・めまでぃみ」として覚える．セブンス・コードの7度は，トライアドのルートのすぐ下にあるスケール音で決まり，それが半音下なら M7，全音下なら ♭7 となる（`seventhRule()`）．この結果，ダイアトニック・セブンスは IM7・IIm7・IIIm7・IVM7・V7・VIm7・VIIm7♭5 となる．
+度数分析は，キーとコード進行（スリーコード，小室進行，カノン進行，ツーファイブワン，枯葉の前半，王道進行など）をコード名で示し，各コードの度数を順に答えさせる．全部正しければ正解とし，進行を鳴らすボタンで響きも確認できる．
+円でスケールは，12音を時計回りに並べた円の上で，スケール（メジャー，ナチュラル・マイナー，メジャー／マイナー・ペンタトニック）の音をすべて選ばせる．スケールを円の上で回せる型として捉えるためであり，回答後にはスケールの音を5度ずつたどる線（7音や5音では星形になる）を描き，平行調が同じ音の集合であることや，ギターの開放弦の E・A・D・G・B がペンタトニックの5音であることを解説する．
+コードの種類の設定が「メジャー・マイナー」のときは，ダイアトニック・コードと度数分析をトライアドに限る．スケール練習の解説では，メジャー・スケールを「全・全・半」のテトラコード2つを全音でつないだものとして示す．
+
+## 9. リズムの判定
 
 クリック音は `AudioContext` の時刻で予約する．
 タップの時刻は `AudioContext.getOutputTimestamp()` を用いて，イベントの発生時刻をスピーカーから聞こえている音の `AudioContext` 時刻に換算し，さらに設定の遅延補正を差し引く．
@@ -182,7 +197,7 @@ w = 0.4 + 5 \left( 1 - \frac{c + 1}{a + 2} \right) + \min \left( \frac{\bar{t}}{
 演奏中は1段1小節で2小節ずつ表示し，2段目の最後の拍に入ると次の2小節へめくる．現在の位置を縦線で示し，音符はタップの判定に応じて，叩かずに過ぎた音符は Miss として色付けする．結果画面には色付けした譜面全体を表示する．
 キャリブレーションでは，100 BPM の4分音符に合わせた16回のタップのズレの中央値を遅延補正として保存する．
 
-## 9. ローカルでの動作確認
+## 10. ローカルでの動作確認
 
 ES Modules を使用しているため，`file://` で `index.html` を直接開くと動作しない．
 リポジトリ直下でローカルサーバーを起動し，ブラウザで開く．
@@ -195,7 +210,7 @@ python3 -m http.server 8000
 スマホ実機で確認する場合は，PC と同じネットワークで `http://<PCのIPアドレス>:8000/` を開く．
 ただし Service Worker は `localhost` または HTTPS でしか動作しないため，実機での PWA の確認は GitHub Pages で公開した後に行う．
 
-## 10. E2E テスト
+## 11. E2E テスト
 
 E2E テストは Playwright（ヘッドレス Chromium）と pytest で実装している．
 テストはローカルサーバーを自動で起動し，390×844 の画面で全モード，ラウンドの結果，初心者サポート，リズム判定，キャリブレーション，設定，書き出し・読み込み・リセット，旧データの移行，PWA のファイルを検証する．
@@ -209,7 +224,7 @@ uv pip install --python .venv_e2e/bin/python -r requirements_e2e.txt
 .venv_e2e/bin/python -m pytest tests -q
 ```
 
-## 11. GitHub Pages での公開
+## 12. GitHub Pages での公開
 
 1. 変更を `main` ブランチに push する．
 2. GitHub のリポジトリで Settings → Pages を開き，Source を「Deploy from a branch」，Branch を `main` / `/ (root)` にして保存する．
@@ -220,9 +235,9 @@ uv pip install --python .venv_e2e/bin/python -r requirements_e2e.txt
 Service Worker はネットワーク優先で動作するため，push した更新は次回の読み込みで反映される．
 キャッシュの内容を明示的に作り直したい場合は，`sw.js` の `CACHE` の名前を変更する．
 
-## 12. Git 管理上の注意
+## 13. Git 管理上の注意
 
-`.venv_*/`，`outputs/`，`tokens.json` は `.gitignore` で除外している．
+`.venv_*/`，`outputs/`，`tokens.json` は `.gitignore` で除外している．参考にした動画ファイル（`*.mp4`）も，著作物かつ大容量であるため除外している．動画の文字起こしには `requirements_whisper.txt` の環境（faster-whisper）を用いた．
 `.ai/` 配下はサブモジュールであり，GitHub Pages の配信には影響しない．
 `.orders/` と `.reports/` は作業記録として Git で管理する．
 API キー等の秘密情報は使用していない．

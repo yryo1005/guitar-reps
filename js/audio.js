@@ -102,10 +102,12 @@ export function click(time, accent, vol = 1) {
  * 入力イベントの発生時刻を「スピーカーから聞こえている音の AudioContext 時刻」に換算する．
  * getOutputTimestamp() が使える場合は出力遅延を含めて対応付け，使えない場合は
  * currentTime から出力遅延を差し引いて近似する．
- * @param {Event} e pointerdown / keydown イベント
+ * 自動テストでは，換算済みの時刻を e.audioTime として直接渡せる（負荷による換算の揺らぎを避けるため）．
+ * @param {Event|{audioTime:number}} e pointerdown / keydown イベント
  * @returns {number} AudioContext 時刻（秒）
  */
 export function eventAudioTime(e) {
+  if (typeof e.audioTime === 'number') return e.audioTime;
   const ac = getCtx();
   const ts = ac.getOutputTimestamp ? ac.getOutputTimestamp() : null;
   if (ts && ts.performanceTime > 0) return ts.contextTime + (e.timeStamp - ts.performanceTime) / 1000;

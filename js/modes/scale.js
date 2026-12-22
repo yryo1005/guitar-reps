@@ -119,6 +119,16 @@ function stepWords(type) {
 }
 
 /**
+ * メジャー・スケールのテトラコードの説明（全・全・半の4音を，全音でつないだ2組）．
+ * @param {string} type スケールの種類
+ * @returns {string} 説明（メジャー以外は空文字）
+ */
+function tetraText(type) {
+  if (type !== 'major') return '';
+  return '\nテトラコード：「全・全・半」の4音（1〜4度）＋全音＋「全・全・半」の4音（5〜8度）';
+}
+
+/**
  * 弾く音名の列（ヒント）．弾き終えた音，次の音を色分けする．
  * @param {object} q 問題
  * @returns {string} HTML 文字列
@@ -218,7 +228,7 @@ export const scale = {
     const ok = q.errors === 0;
     const name = `${rootName(q.pc)} ${SCALES[q.type].short}`;
     const names = scaleNames(q.pc, q.type).join(' ');
-    const extra = S().explain ? `${name}：${names}\n距離：${stepWords(q.type).join('・')}` : '';
+    const extra = S().explain ? `${name}：${names}\n距離：${stepWords(q.type).join('・')}${tetraText(q.type)}` : '';
     return { ok, val: q.errors, msg: ok ? `${name}・ノーミス` : `${name}・ミス ${q.errors}回`, extra };
   },
 

@@ -3,12 +3,12 @@
  * ネットワーク優先で取得し，成功したらキャッシュを更新する．オフライン時のみキャッシュを返す．
  * （更新がすぐ反映されるよう，キャッシュ優先にはしない．）
  */
-const CACHE = 'guitar-reps-v5';
+const CACHE = 'guitar-reps-v6';
 const ASSETS = [
   './', './index.html', './css/style.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './js/main.js', './js/store.js', './js/music.js', './js/audio.js', './js/ui.js', './js/pick.js',
   './js/fretboard.js', './js/quiz.js', './js/rhythm.js', './js/rhythm_plan.js', './js/notation.js', './js/assist.js',
-  './js/modes/index.js', './js/modes/fret.js', './js/modes/interval.js', './js/modes/chord.js', './js/modes/scale.js',
+  './js/modes/index.js', './js/modes/fret.js', './js/modes/interval.js', './js/modes/chord.js', './js/modes/scale.js', './js/modes/diatonic.js', './js/modes/circle.js', './js/theory.js',
   './js/views/home.js', './js/views/progress.js', './js/views/settings.js'
 ];
 

@@ -154,7 +154,7 @@ def stored(pg: Page) -> dict:
 def test_home_mobile(page):
     """ホームが 390px 幅で横スクロールなしに表示され, 全モードへのリンクがある."""
     goto(page)
-    assert page.locator("a.mode").count() == 10
+    assert page.locator("a.mode").count() == 13
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     shot(page, "01_home", full=True)
 
@@ -252,12 +252,9 @@ def test_rhythm_session(page):
     page.evaluate(
         """async () => {
             const r = await import('./js/rhythm.js');
-            const a = await import('./js/audio.js');
             const s = r.currentSession();
-            const ts = a.getCtx().getOutputTimestamp();
-            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
-            s.targets.slice(0, -2).forEach((tg, i) => r.onTap({timeStamp: perf(tg.t) + (i % 2 ? 50 : 10)}));
-            r.onTap({timeStamp: perf(s.targets[0].t) + 500});   // どの目標にも近くない余分なタップ
+            s.targets.slice(0, -2).forEach((tg, i) => r.onTap({audioTime: tg.t + (i % 2 ? 0.050 : 0.010)}));
+            r.onTap({audioTime: s.targets[0].t + 0.5});   // どの目標にも近くない余分なタップ
         }"""
     )
     page.wait_for_selector("text=1打ごとのズレ", timeout=15000)
@@ -567,11 +564,8 @@ def test_rhythm_hands_drill(page):
     page.evaluate(
         """async () => {
             const r = await import('./js/rhythm.js');
-            const a = await import('./js/audio.js');
             const s = r.currentSession();
-            const ts = a.getCtx().getOutputTimestamp();
-            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
-            s.targets.forEach(tg => r.onTap({timeStamp: perf(tg.t) + (tg.hand === 'L' ? 10 : 40)}, tg.hand));
+            s.targets.forEach(tg => r.onTap({audioTime: tg.t + (tg.hand === 'L' ? 0.010 : 0.040)}, tg.hand));
         }"""
     )
     page.wait_for_selector("text=問題ごとの結果", timeout=40000)
@@ -630,23 +624,19 @@ def test_rhythm_score_session(page):
     n = page.evaluate(
         """async () => {
             const r = await import('./js/rhythm.js');
-            const a = await import('./js/audio.js');
             const s = r.currentSession();
-            const ts = a.getCtx().getOutputTimestamp();
-            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
-            s.targets.slice(0, -2).forEach(tg => r.onTap({timeStamp: perf(tg.t) + 5}, 'R'));
+            s.targets.slice(0, -2).forEach(tg => r.onTap({audioTime: tg.t + 0.005}, 'R'));
             return s.targets.length;
         }"""
     )
-    # 高負荷時は時刻の換算が数十 ms ずれることがあるため, Perfect と Good をまとめて数える
-    assert page.locator(".scorebox .nt.perfect, .scorebox .nt.good").count() >= 1
+    assert page.locator(".scorebox .nt.perfect").count() >= 1
     shot(page, "37_rhythm_score_play")
     page.wait_for_selector("text=譜面の結果", timeout=20000)
-    assert page.locator(".scorebox.result .nt.perfect, .scorebox.result .nt.good").count() == n - 2
+    assert page.locator(".scorebox.result .nt.perfect").count() == n - 2
     assert page.locator(".scorebox.result .nt.miss").count() == 2
     shot(page, "38_rhythm_score_result", full=True)
     r = stored(page)["rhythm"][-1]
-    assert r["pattern"] == "score" and r["level"] == 3 and r["n"] == n and r["perfect"] + r["good"] == n - 2
+    assert r["pattern"] == "score" and r["level"] == 3 and r["n"] == n and r["perfect"] == n - 2
 
 
 def test_chord_assist(page):
@@ -771,3 +761,125 @@ def test_scale_mode(page):
     set_settings(page, min=0, max=3, naturalOnly=True)
     goto(page, "scale")
     assert page.locator("svg.fb .fnum").count() >= 4
+
+
+def test_theory_values(page):
+    """理論の計算: ダイアトニック・コード名, 度数表記, セブンスの見つけ方, 5度順, 円のスケールの綴り."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const t = await import('./js/theory.js');
+            const c = await import('./js/modes/circle.js');
+            return {
+                g3: t.diatonicName(7, 2, false), f7: t.diatonicName(5, 6, false), bb5: t.diatonicName(10, 4, true),
+                list: t.diatonicList(0, false), roman: [0,1,2,3,4,5,6].map(d => t.romanLabel(d, true)),
+                r1: t.seventhRule(0, 0), r2: t.seventhRule(0, 1), r7: t.seventhRule(0, 6),
+                fifths: t.fifthsOrder(c.scalePcs(0, 'major')), penta: t.fifthsOrder(c.scalePcs(7, 'majPenta')),
+                dmaj: c.scaleSpelled(2, 'major'), amp: c.scaleSpelled(9, 'minPenta'), ebmaj: c.scaleSpelled(3, 'major'),
+            };
+        }"""
+    )
+    assert (res["g3"], res["f7"], res["bb5"]) == ("Bm", "Edim", "F7")
+    assert res["list"] == "キー C：C・Dm・Em・F｜G・Am・Bdim"
+    assert res["roman"] == ["IM7", "IIm7", "IIIm7", "IVM7", "V7", "VIm7", "VIIm7♭5"]
+    assert "半音下 → M7" in res["r1"] and "全音下 → ♭7" in res["r2"] and "Bm7♭5" in res["r7"]
+    assert res["fifths"] == [5, 0, 7, 2, 9, 4, 11]
+    assert res["penta"] == [7, 2, 9, 4, 11]                 # G メジャー・ペンタ = 開放弦の5音
+    assert res["dmaj"] == ["D", "E", "F♯", "G", "A", "B", "C♯"]
+    assert res["amp"] == ["A", "C", "D", "E", "G"]
+    assert res["ebmaj"] == ["E♭", "F", "G", "A♭", "B♭", "C", "D"]
+
+
+def test_diatonic_mode(page):
+    """ダイアトニック・コード: ヒントに「めままめ」, 解説にキーの一覧, 正解のボタンを押すと正解になる."""
+    goto(page)
+    set_settings(page, chordHint=True, explain=True, chordTypes="basic", perRound=10)
+    goto(page, "diatonic")
+    assert "めままめ" in page.locator(".fbmsg").text_content()
+    shot(page, "92_diatonic_question")
+    for _ in range(4):
+        prompt = page.locator(".prompt").text_content()
+        v = page.evaluate(
+            """async (prompt) => {
+                const t = await import('./js/theory.js');
+                const keyName = prompt.split('：')[0].replace('キー ', '');
+                const k = t.KEYS.find(x => t.degreeRoot(x, 0) === keyName);
+                if (prompt.includes('は何度')) {
+                    const name = prompt.split('：')[1].split(' は')[0];
+                    return String([0,1,2,3,4,5,6].find(d => t.diatonicName(k, d, false) === name));
+                }
+                const deg = t.ROMAN.indexOf(prompt.split('：')[1].split(' の')[0]);
+                return t.diatonicName(k, deg, false);
+            }""",
+            prompt,
+        )
+        page.locator(f'.ans[data-v="{v}"]').click()
+        page.wait_for_selector(".explain")
+        assert "正解" in page.locator(".fbmsg").text_content(), prompt
+        assert "キー" in page.locator(".explain").text_content()
+        page.click('[data-act="next"]')
+        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+    shot(page, "93_diatonic_next")
+
+
+def test_analysis_mode(page):
+    """度数分析: 進行のコードを順に度数で答え, 全部正しければ正解. 1つ違えば不正解."""
+    goto(page)
+    set_settings(page, explain=True, chordTypes="all", perRound=10)
+    goto(page, "analysis")
+    for round_ in range(2):
+        prompt = page.locator(".prompt").text_content()
+        names = page.locator(".pcard b").all_text_contents()
+        degs = page.evaluate(
+            """async ([prompt, names]) => {
+                const t = await import('./js/theory.js');
+                const keyName = prompt.split('：')[0].replace('キー ', '');
+                const k = t.KEYS.find(x => t.degreeRoot(x, 0) === keyName);
+                return names.map(n => [0,1,2,3,4,5,6].find(d => t.diatonicName(k, d, false) === n || t.diatonicName(k, d, true) === n));
+            }""",
+            [prompt, names],
+        )
+        if round_ == 0:
+            shot(page, "94_analysis_question")
+        for i, d in enumerate(degs):
+            if round_ == 1 and i == 0:
+                d = (d + 1) % 7                     # 2問目は1つ目をわざと間違える
+            page.locator(f'.ans[data-v="{d}"]').click()
+        page.wait_for_selector(".explain")
+        msg = page.locator(".fbmsg").text_content()
+        assert ("全部正解" in msg) == (round_ == 0), msg
+        if round_ == 0:
+            shot(page, "95_analysis_done")
+        page.click('[data-act="next"]')
+        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+
+
+def test_circle_mode(page):
+    """円でスケール: 円の上でスケールの音を選んで決定すると正解になり, 星形の線と解説が出る."""
+    goto(page)
+    set_settings(page, explain=True, scaleNames=True, naming="en", perRound=10)
+    goto(page, "circle")
+    assert page.locator("svg.circle .cn").count() == 12
+    assert page.locator("svg.circle .cn.root").count() == 1
+    prompt = page.locator(".prompt").text_content()
+    pcs = page.evaluate(
+        """async (prompt) => {
+            const t = await import('./js/theory.js');
+            const c = await import('./js/modes/circle.js');
+            const a = await import('./js/assist.js');
+            const root = prompt.split(' ')[0];
+            const type = Object.keys(t.CIRCLE_SCALES).find(k => prompt.includes(t.CIRCLE_SCALES[k].name + 'の'));
+            const r = [...Array(12).keys()].find(x => a.spellTone(x, 0, '1') === root);
+            return c.scalePcs(r, type);
+        }""",
+        prompt,
+    )
+    for pc in pcs:
+        page.locator(f'svg.circle .cn[data-v="{pc}"]').click()
+    shot(page, "96_circle_selected")
+    page.click('[data-act="submit"]')
+    page.wait_for_selector(".explain")
+    assert "正解" in page.locator(".fbmsg").text_content()
+    assert page.locator("svg.circle .star").count() == 1
+    assert "一筆書き" in page.locator(".explain").text_content()
+    shot(page, "97_circle_done")

@@ -18,3 +18,5 @@ outputs/
 !.vscode/pdf-style.css
 # WSL
 *.Identifier
+# 参考動画（著作物・大容量のため管理しない）
+*.mp4

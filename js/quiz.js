@@ -91,9 +91,9 @@ function answer(val) {
 }
 
 /**
- * 1問の中で何度もタップするモード（スケールなど）の途中の入力を処理する．
+ * 1問の中で何度も入力するモード（スケール，度数分析など）の途中の入力を処理する．
  * モードの step() が true を返したら，その問題を判定する．
- * @param {{s:number, f:number}} pos タップした位置
+ * @param {{s:number, f:number}|string} pos タップした位置，または押したボタンの値
  * @returns {void}
  */
 function stepAnswer(pos) {
@@ -141,8 +141,10 @@ export function handleClick(e) {
     return true;
   }
   const btn = e.target.closest('.ans');
-  if (btn && !btn.disabled) {
-    if (quiz.def.multi) toggleSel(+btn.dataset.v);
+  if (btn && quiz.fb) return true;                 // 回答後の選択は無視する（SVG のボタンは disabled にできないため）
+  if (btn && !btn.disabled && !btn.classList.contains('off')) {
+    if (quiz.def.step) stepAnswer(btn.dataset.v);
+    else if (quiz.def.multi) toggleSel(+btn.dataset.v);
     else answer(btn.dataset.v);
     return true;
   }
