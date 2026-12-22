@@ -20,11 +20,13 @@ export const CATEGORIES = [
   { id: 'chord', name: 'コード', modes: ['chord', 'chord-tones', 'chord-degree'] },
   { id: 'scale', name: 'スケール', modes: ['scale'] },
   { id: 'diatonic', name: '理論（度数でつなぐ）', modes: ['diatonic', 'analysis', 'circle'] },
-  { id: 'rhythm', name: 'リズム', modes: ['rhythm'] }
+  { id: 'rhythm', name: 'リズム', modes: ['rhythm', 'score'] }
 ];
 
 /** リズム練習の表示情報（ホーム・履歴で使う）． */
 export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 'メトロノームに合わせてタップ．裏拍・16分・両手・テンポが変わるドリル' };
+/** リズム譜の表示情報（リズム練習の課題「リズム譜」をホームから直接開く）． */
+export const SCORE_INFO = { id: 'score', name: 'リズム譜', ic: '🎵', desc: 'ランダムなリズム譜を見てタップ．初級〜上級（16分）' };
 
 /**
  * モード ID から表示名を得る．
@@ -33,5 +35,6 @@ export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 
  */
 export function modeName(id) {
   if (id === 'rhythm') return RHYTHM_INFO.name;
+  if (id === 'score') return SCORE_INFO.name;
   return MODES[id] ? MODES[id].name : id;
 }

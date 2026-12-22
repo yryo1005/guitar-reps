@@ -120,6 +120,18 @@ export function sessionLabel(r) {
 /* ================= 画面：設定 ================= */
 
 /**
+ * リズム練習を開くときに課題を切り替える．ホームの「リズム譜」から開いたら課題をリズム譜にし，
+ * 「リズム」から開いたら直前に使っていた拍の課題に戻す．
+ * @param {boolean} score リズム譜として開くなら true
+ * @returns {void}
+ */
+export function openRhythm(score) {
+  const s = S();
+  if (score && s.pattern !== 'score') { s.beatPattern = s.pattern; s.pattern = 'score'; save(); }
+  if (!score && s.pattern === 'score') { s.pattern = s.beatPattern || 'q'; save(); }
+}
+
+/**
  * BPM を増減するボタン付きの表示を作る．
  * @param {string} key 設定のキー（bpm, bpmMin, bpmMax）
  * @param {string} label 見出し
@@ -174,7 +186,7 @@ export function renderRhythmSetup(el) {
   view = el;
   const s = S();
   el.innerHTML = `
-  <div class="prompt">リズム練習</div>
+  <div class="prompt">${s.pattern === 'score' ? 'リズム譜' : 'リズム練習'}</div>
   <div class="card">
     <div class="set"><label>叩く手</label>${seg('rset', 'rHands', [[false, '片手'], [true, '両手']], s.rHands)}</div>
     <div class="set col"><label>${s.rHands ? '右手の課題（左手は4分）' : '課題'}</label>${seg('rset', 'pattern', Object.entries(PATTERNS).map(([k, p]) => [k, p.name]), s.pattern)}</div>
@@ -507,7 +519,7 @@ function renderPlay() {
       </div>`
     : `<button class="pad${sess.hasScore ? ' short' : ''}" aria-label="タップ">TAP<span class="last"></span></button>`;
   view.innerHTML = `
-    <div class="qtop"><a class="quit" href="#/${sess.calib ? 'settings' : 'rhythm'}" data-act="rstop">✕ やめる</a>
+    <div class="qtop"><a class="quit" href="#/${sess.calib ? 'settings' : (sess.hasScore ? 'score' : 'rhythm')}" data-act="rstop">✕ やめる</a>
       <span class="muted rtitle">${esc(playTitle(0))}</span></div>
     <div class="beats"><i></i><i></i><i></i><i></i></div>
     <div class="phase">準備…</div>
@@ -609,7 +621,7 @@ function finishSession() {
   const rec = makeRecord(s, r);
   pushRhythm(rec);
   addDay(r.n, r.perfect + r.good);
-  pushRound({ mode: 'rhythm', n: r.n, c: r.perfect + r.good, ms: 0 });
+  pushRound({ mode: s.hasScore ? 'score' : 'rhythm', n: r.n, c: r.perfect + r.good, ms: 0 });
   renderRhythmResult(r, s, rec);
 }
 

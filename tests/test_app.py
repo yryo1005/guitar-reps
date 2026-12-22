@@ -154,7 +154,7 @@ def stored(pg: Page) -> dict:
 def test_home_mobile(page):
     """ホームが 390px 幅で横スクロールなしに表示され, 全モードへのリンクがある."""
     goto(page)
-    assert page.locator("a.mode").count() == 13
+    assert page.locator("a.mode").count() == 14
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     shot(page, "01_home", full=True)
 
@@ -616,7 +616,7 @@ def test_rhythm_score_session(page):
     """リズム譜（上級, 4小節）: 譜面が表示され, 音符ごとに判定して色付けし, 結果に譜面全体が出る."""
     goto(page)
     set_settings(page, pattern="score", rLevel=3, rTempo="fixed", bars=4, bpm=100, rHands=False, rClick="always")
-    goto(page, "rhythm")
+    goto(page, "score")
     assert page.locator('[data-k="rLevel"]').count() == 3
     page.click('[data-act="rstart"]')
     page.wait_for_selector(".scorebox svg.score")
@@ -883,3 +883,21 @@ def test_circle_mode(page):
     assert page.locator("svg.circle .star").count() == 1
     assert "一筆書き" in page.locator(".explain").text_content()
     shot(page, "97_circle_done")
+
+
+def test_score_card_on_home(page):
+    """ホームに「リズム譜」のカードがあり, 開くと課題がリズム譜になる. 「リズム」から開くと拍の課題に戻る."""
+    goto(page)
+    set_settings(page, pattern="off8")
+    goto(page)
+    card = page.locator('a.mode[href="#/score"]')
+    assert card.count() == 1 and "リズム譜" in card.text_content()
+    card.click()
+    page.wait_for_selector('[data-k="rLevel"]')
+    assert page.locator(".prompt").text_content() == "リズム譜"
+    assert stored(page)["settings"]["pattern"] == "score"
+    goto(page)
+    page.locator('a.mode[href="#/rhythm"]').click()
+    page.wait_for_selector('[data-act="rstart"]')
+    assert stored(page)["settings"]["pattern"] == "off8"
+    assert page.locator('[data-k="rLevel"]').count() == 0

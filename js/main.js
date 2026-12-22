@@ -5,6 +5,7 @@
  *   #/            ホーム
  *   #/{モードID}  出題形式の練習（note, find, interval, interval-find, ear, chord, chord-tones, chord-degree）
  *   #/rhythm      リズム練習
+ *   #/score       リズム譜（課題をリズム譜にしたリズム練習）
  *   #/calibrate   遅延キャリブレーション
  *   #/progress    進捗
  *   #/settings    設定
@@ -12,7 +13,7 @@
 import { MODES } from './modes/index.js';
 import { startQuiz, stopQuiz, isActive, handleClick as quizClick } from './quiz.js';
 import {
-  renderRhythmSetup, renderCalibrate, handleRhythmClick, stopRhythm, isRunning, onTap
+  renderRhythmSetup, renderCalibrate, openRhythm, handleRhythmClick, stopRhythm, isRunning, onTap
 } from './rhythm.js';
 import { renderHome } from './views/home.js';
 import { renderProgress, handleProgressClick } from './views/progress.js';
@@ -52,7 +53,7 @@ function route() {
   const r = currentRoute();
   window.scrollTo(0, 0);
   if (MODES[r]) { setNav('home'); startQuiz(r, view); return; }
-  if (r === 'rhythm') { setNav('home'); renderRhythmSetup(view); return; }
+  if (r === 'rhythm' || r === 'score') { setNav('home'); openRhythm(r === 'score'); renderRhythmSetup(view); return; }
   if (r === 'progress') { setNav('progress'); renderProgress(view); return; }
   if (r === 'settings') { setNav('settings'); renderSettings(view); return; }
   if (r === 'calibrate') { setNav(NAV_OF.calibrate); renderCalibrate(view); return; }
@@ -70,7 +71,7 @@ function onViewClick(e) {
   const again = e.target.closest('[data-act="again"]');
   if (again) { startQuiz(again.dataset.mode, view); window.scrollTo(0, 0); return; }
   if (MODES[r]) { quizClick(e); return; }
-  if (r === 'rhythm' || r === 'calibrate') { handleRhythmClick(e); return; }
+  if (r === 'rhythm' || r === 'score' || r === 'calibrate') { handleRhythmClick(e); return; }
   if (r === 'progress') { handleProgressClick(e, view); return; }
   if (r === 'settings') handleSettingsClick(e, view);
 }
