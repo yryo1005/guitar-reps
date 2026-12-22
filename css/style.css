@@ -191,3 +191,26 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 8px;
   .grid4 { gap: 9px; }
   .ans { min-height: 58px; font-size: 16px; }
 }
+
+/* 初心者サポート */
+svg.fb .mk.land circle { fill: #4b5563; stroke: #9aa3ae; stroke-width: 1; }
+svg.fb .mk.land text { fill: #eceef1; font-size: 10px; }
+svg.fb .mk.oct circle { fill: #3ecf8e33; stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 3 2; }
+svg.fb .mk.oct text { fill: var(--ok); }
+svg.fb .openlab { fill: var(--accent); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.explain {
+  position: relative; background: var(--card); border-left: 3px solid var(--ok); border-radius: 10px;
+  padding: 10px 84px 10px 12px; font-size: 13px; line-height: 1.6; margin: 0 0 6px;
+}
+.explain .next {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 40px; padding: 0 12px;
+  background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; cursor: pointer;
+}
+.assist-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; text-decoration: none;
+  background: #2a2416; border: 1px solid #5c4a24; color: var(--text); border-radius: 12px; padding: 11px 14px; font-size: 13px; min-height: 44px;
+}
+.assist-bar.off { background: var(--card); border-color: var(--line); color: var(--sub); }
+.assist-bar span { color: var(--accent); white-space: nowrap; }
+.assist-tag { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--accent); background: #2a2416; border-radius: 8px; padding: 3px 8px; }
+.tag { font-size: 12px; }

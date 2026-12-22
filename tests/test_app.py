@@ -192,7 +192,7 @@ def test_quiz_modes(page, mode):
         answer_once(page)
         if i == 0:
             shot(page, f"11_{mode}_feedback")
-        page.wait_for_function("document.querySelector('.fbmsg') && !document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=4000)
+        page.wait_for_function("document.querySelector('.fbmsg') && !document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=7000)
     st = stored(page)
     total = sum(v["a"] for v in st["stats"][mode].values())
     assert total == 3
@@ -210,7 +210,7 @@ def test_full_round_and_result(page):
             page.click('[data-act="again"]')
         for _ in range(10):
             answer_once(page)
-            page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=4000)
+            page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=7000)
         page.wait_for_selector("text=の結果")
     assert page.locator("text=直近1回の平均").count() == 1
     shot(page, "20_result", full=True)
@@ -344,3 +344,58 @@ def test_pwa_assets(page):
         assert page.request.get(page.base + p).ok, p
     ok = page.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
     assert ok
+
+
+NATURAL_NAMES = {"C", "D", "E", "F", "G", "A", "B"}
+
+
+def test_beginner_note(page):
+    """「はじめて」プリセット: 幹音7択, 目印C, 開放弦の音名, 回答後の解説と「次へ」, 履歴の 🔰."""
+    goto(page, "settings")
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
+    st = stored(page)["settings"]
+    assert (st["min"], st["max"], st["naturalOnly"], st["landmark"], st["openLabels"]) == (0, 5, True, "c", True)
+    shot(page, "60_settings_assist")
+    goto(page)
+    assert page.locator(".assist-bar:not(.off)").count() == 1
+    shot(page, "61_home_assist")
+    set_settings(page, perRound=10)
+    goto(page, "note")
+    assert page.locator(".ans").count() == 7
+    assert page.locator("svg.fb .openlab").count() == 6
+    assert page.locator("svg.fb .mk.land").count() > 0
+    shot(page, "62_note_assist_question")
+    for i in range(10):
+        page.locator(".ans").first.click()
+        page.wait_for_selector(".explain")
+        target = page.locator("svg.fb .mk.ok text, svg.fb .mk.ng text").last.text_content()
+        assert target in NATURAL_NAMES, target
+        assert "同じ音" in page.locator(".explain").text_content() or "近くの" in page.locator(".explain").text_content()
+        if i == 0:
+            shot(page, "63_note_assist_feedback")
+        page.click('[data-act="next"]')
+        if i < 9:
+            page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+    page.wait_for_selector("text=サポートあり")
+    shot(page, "64_result_assist")
+    assert stored(page)["rounds"][-1]["assist"] == "幹音のみ・目印C"
+    goto(page, "progress")
+    assert page.locator(".list .tag").count() == 1
+
+
+def test_beginner_find_hides_answer(page):
+    """位置探しでは, 出題中の音と同じ音名の目印を表示しない. 解説で正解位置の情報が出る."""
+    goto(page)
+    set_settings(page, naturalOnly=True, landmark="natural", openLabels=False)
+    goto(page, "find")
+    for _ in range(5):
+        prompt = page.locator(".prompt").text_content()
+        asked = prompt.split("「")[1].split("」")[0]
+        assert asked in NATURAL_NAMES
+        lands = page.locator("svg.fb .mk.land text").all_text_contents()
+        assert lands and asked not in lands
+        page.locator(".hit").first.click(force=True)
+        page.wait_for_selector(".explain")
+        page.click('[data-act="next"]')
+        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+    shot(page, "65_find_assist")

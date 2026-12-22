@@ -10,6 +10,9 @@ import { esc, pct, accColor } from './ui.js';
 /** 正解・不正解のときに次の問題へ進むまでの待ち時間（ms）． */
 const WAIT_OK = 750;
 const WAIT_NG = 1900;
+/** 回答後の解説があるときの待ち時間（ms）．「次へ」ボタンで先に進める． */
+const WAIT_OK_EXPLAIN = 2200;
+const WAIT_NG_EXPLAIN = 4000;
 
 /** 進行中のラウンド（無ければ null）． */
 let quiz = null;
@@ -35,7 +38,9 @@ export function isActive() {
 export function startQuiz(modeId, el) {
   stopQuiz();
   view = el;
-  quiz = { mode: modeId, def: MODES[modeId], n: 0, total: S().perRound, correct: 0, ms: 0, misses: [], lastKey: null };
+  const def = MODES[modeId];
+  const assist = def.assist ? def.assist() : '';
+  quiz = { mode: modeId, def, assist, n: 0, total: S().perRound, correct: 0, ms: 0, misses: [], lastKey: null };
   nextQ();
 }
 
@@ -81,7 +86,18 @@ function answer(val) {
   else quiz.misses.push(quiz.def.miss(q));
   quiz.fb = fb;
   render();
-  timer = setTimeout(nextQ, fb.ok ? WAIT_OK : WAIT_NG);
+  const wait = fb.extra ? (fb.ok ? WAIT_OK_EXPLAIN : WAIT_NG_EXPLAIN) : (fb.ok ? WAIT_OK : WAIT_NG);
+  timer = setTimeout(nextQ, wait);
+}
+
+/**
+ * 待ち時間を待たずに次の問題へ進む．
+ * @returns {void}
+ */
+function skipWait() {
+  if (!quiz || !quiz.fb) return;
+  clearTimeout(timer);
+  nextQ();
 }
 
 /**
@@ -89,7 +105,9 @@ function answer(val) {
  * @returns {void}
  */
 function finish() {
-  pushRound({ mode: quiz.mode, n: quiz.n, c: quiz.correct, ms: Math.round(quiz.ms) });
+  const r = { mode: quiz.mode, n: quiz.n, c: quiz.correct, ms: Math.round(quiz.ms) };
+  if (quiz.assist) r.assist = quiz.assist;
+  pushRound(r);
   const done = quiz;
   quiz = null;
   renderResult(done);
@@ -115,6 +133,7 @@ export function handleClick(e) {
   const a = act.dataset.act;
   if (a === 'submit' && quiz.sel.size) { answer([...quiz.sel]); return true; }
   if (a === 'replay' && quiz.def.play) { quiz.def.play(quiz.q); return true; }
+  if (a === 'next') { skipWait(); return true; }
   return false;
 }
 
@@ -147,6 +166,7 @@ function render() {
     <div class="prompt">${esc(v.prompt)}</div>
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
     <div class="fbmsg ${fb ? (fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
+    ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
     ${v.body || ''}`;
 }
 
@@ -169,6 +189,7 @@ function renderResult(r) {
   }
   let h = `<div class="card" style="text-align:center">
     <div class="muted">${esc(r.def.name)} の結果</div>
+    ${r.assist ? `<div class="assist-tag">🔰 サポートあり：${esc(r.assist)}</div>` : ''}
     <div class="big" style="color:${accColor(a)}">${pct(a)}</div>
     <div class="muted">${r.correct} / ${r.n} 問正解 ・ 平均 ${avg} 秒</div>${cmp}
   </div>`;

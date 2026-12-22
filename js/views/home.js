@@ -5,6 +5,7 @@ import { MODES, CATEGORIES, RHYTHM_INFO } from '../modes/index.js';
 import { S, state, today } from '../store.js';
 import { PATTERNS, lagText } from '../rhythm.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
+import { assistLabel, currentPreset, PRESETS } from '../assist.js';
 
 /**
  * 出題形式モードのカードを作る．
@@ -37,6 +38,20 @@ function rhythmCard() {
 }
 
 /**
+ * 初心者サポートの状態を示すバナーを作る（設定画面へのリンクを兼ねる）．
+ * @returns {string} HTML 文字列
+ */
+function assistBanner() {
+  const label = assistLabel();
+  const pre = currentPreset();
+  if (!label) {
+    return `<a class="assist-bar off" href="#/settings">🔰 はじめての人は「初心者サポート」を ON にできます <span>設定 ›</span></a>`;
+  }
+  const name = pre ? `「${PRESETS[pre].name}」` : '';
+  return `<a class="assist-bar" href="#/settings">🔰 初心者サポート${esc(name)}：${esc(label)} <span>変更 ›</span></a>`;
+}
+
+/**
  * ホーム画面を描画する．
  * @param {HTMLElement} el 描画先の要素
  * @returns {void}
@@ -48,6 +63,7 @@ export function renderHome(el) {
     <div class="stat"><b>${td.a ? pct(td.c / td.a) : '—'}</b><small>今日の正答率</small></div>
     <div class="stat"><b>${streak()}<span class="fire">🔥</span></b><small>連続日数</small></div>
   </div>`;
+  h += assistBanner();
   for (const cat of CATEGORIES) {
     h += `<h2>${esc(cat.name)}</h2><div class="stack">`;
     for (const id of cat.modes) h += id === 'rhythm' ? rhythmCard() : quizCard(MODES[id]);

@@ -30,7 +30,8 @@ export function defaults() {
     settings: {
       min: 0, max: 12, strings: [1, 2, 3, 4, 5, 6], naming: 'en', sound: true,
       perRound: 20, smart: true, tonesBy: 'mix',
-      bpm: 80, pattern: 'q', bars: 8, latency: 0
+      bpm: 80, pattern: 'q', bars: 8, latency: 0,
+      naturalOnly: false, landmark: 'none', openLabels: false, explain: true
     },
     stats,
     days: {},

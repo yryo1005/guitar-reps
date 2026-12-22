@@ -7,6 +7,7 @@ import { S, state } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick } from '../pick.js';
 import { fretLabel, noteName, noteShort, noteButton } from '../ui.js';
+import { allowedPc, answerPcs, landmarkMarks, samePitchMarks, explainText, assistLabel } from '../assist.js';
 
 /**
  * 設定範囲内の全ポジションを列挙する．
@@ -19,14 +20,14 @@ export function positions() {
 }
 
 /**
- * 12音の回答ボタン（択一）の HTML を作る．
+ * 音名の回答ボタン（択一．幹音のみの設定では7音）の HTML を作る．
  * @param {number} answerPc 正解のピッチクラス
  * @param {object|null} fb フィードバック（回答後のみ）
  * @returns {string} HTML 文字列
  */
 export function noteButtons(answerPc, fb) {
   let h = '<div class="grid4">';
-  for (let pc = 0; pc < 12; pc++) {
+  for (const pc of answerPcs()) {
     let cls = '';
     if (fb && pc === answerPc) cls = 'ok';
     else if (fb && pc === fb.val) cls = 'ng';
@@ -37,7 +38,8 @@ export function noteButtons(answerPc, fb) {
 
 /** 音名当て：マークされた位置の音名を12択で答える． */
 export const note = {
-  id: 'note', cat: 'fret', name: '音名当て', ic: '🎯', desc: 'マークされた位置の音名を12択で答える',
+  id: 'note', cat: 'fret', name: '音名当て', ic: '🎯', desc: 'マークされた位置の音名を答える',
+  assist: assistLabel,
 
   /**
    * 問題を作る．
@@ -45,7 +47,9 @@ export const note = {
    * @returns {{key:string, s:number, f:number, pc:number}} 問題
    */
   gen(lastKey) {
-    const p = wpick(positions(), p => p.s + '-' + p.f, state.stats.note, lastKey);
+    const all = positions();
+    const cands = all.filter(p => allowedPc(pcOf(p.s, p.f)));
+    const p = wpick(cands.length ? cands : all, p => p.s + '-' + p.f, state.stats.note, lastKey);
     return { key: p.s + '-' + p.f, s: p.s, f: p.f, pc: pcOf(p.s, p.f) };
   },
 
@@ -57,9 +61,12 @@ export const note = {
    */
   view(q, fb) {
     const cls = fb ? (fb.ok ? 'ok' : 'ng') : 'target';
+    const marks = landmarkMarks({ s: q.s, f: q.f });
+    if (fb) marks.push(...samePitchMarks(q.s, q.f));
+    marks.push({ s: q.s, f: q.f, cls, label: fb ? noteShort(q.pc) : '?' });
     return {
       prompt: 'この位置の音名は？',
-      board: { marks: [{ s: q.s, f: q.f, cls, label: fb ? noteShort(q.pc) : '?' }] },
+      board: { marks },
       body: noteButtons(q.pc, fb)
     };
   },
@@ -73,7 +80,7 @@ export const note = {
   judge(q, v) {
     pluck(midi(q.s, q.f));
     const val = +v;
-    return { ok: val === q.pc, val, msg: `${q.s}弦 ${fretLabel(q.f)} は ${noteName(q.pc)}` };
+    return { ok: val === q.pc, val, msg: `${q.s}弦 ${fretLabel(q.f)} は ${noteName(q.pc)}`, extra: explainText(q.s, q.f) };
   },
 
   /**
@@ -89,6 +96,7 @@ export const note = {
 /** 位置探し：指定の弦で，その音の場所を指板上でタップする． */
 export const find = {
   id: 'find', cat: 'fret', name: '位置探し', ic: '👆', desc: '「3弦でGは？」→ 指板をタップ',
+  assist: assistLabel,
 
   /**
    * 問題を作る．
@@ -100,7 +108,7 @@ export const find = {
     for (const s of S().strings) {
       const set = new Set();
       for (let f = S().min; f <= S().max; f++) set.add(pcOf(s, f));
-      for (const pc of set) items.push({ s, pc });
+      for (const pc of set) if (allowedPc(pc)) items.push({ s, pc });
     }
     const it = wpick(items, it => it.s + '-' + it.pc, state.stats.find, lastKey);
     return { key: it.s + '-' + it.pc, s: it.s, pc: it.pc };
@@ -113,8 +121,9 @@ export const find = {
    * @returns {{prompt:string, board:object, hint:string}} 画面の構成要素
    */
   view(q, fb) {
-    const marks = [];
+    const marks = landmarkMarks(null, q.pc);
     if (fb) {
+      marks.push(...samePitchMarks(fb.ans.s, fb.ans.f).filter(m => m.s !== q.s));
       for (let f = S().min; f <= S().max; f++) {
         if (pcOf(q.s, f) === q.pc) marks.push({ s: q.s, f, cls: 'ok', label: noteShort(q.pc) });
       }
@@ -137,7 +146,8 @@ export const find = {
     pluck(midi(q.s, v.f));
     const ok = pcOf(q.s, v.f) === q.pc;
     const msg = ok ? `${q.s}弦 ${fretLabel(v.f)} = ${noteName(q.pc)}` : `${q.s}弦の ${noteName(q.pc)} は緑の位置`;
-    return { ok, val: v, msg };
+    const ans = ok ? { s: q.s, f: v.f } : nearestOnString(q.s, q.pc, v.f);
+    return { ok, val: v, ans, msg, extra: explainText(ans.s, ans.f) };
   },
 
   /**
@@ -149,3 +159,18 @@ export const find = {
     return `${q.s}弦の ${noteName(q.pc)}`;
   }
 };
+
+/**
+ * 弦上で指定の音がある位置のうち，基準のフレットに最も近いものを返す．
+ * @param {number} s 弦番号
+ * @param {number} pc ピッチクラス
+ * @param {number} f0 基準のフレット
+ * @returns {{s:number, f:number}} 位置
+ */
+function nearestOnString(s, pc, f0) {
+  let best = null;
+  for (let f = S().min; f <= S().max; f++) {
+    if (pcOf(s, f) === pc && (best === null || Math.abs(f - f0) < Math.abs(best - f0))) best = f;
+  }
+  return { s, f: best };
+}
