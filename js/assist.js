@@ -159,28 +159,60 @@ function octaveText(m0, m1) {
   return `${n}オクターブ${d > 0 ? '上' : '下'}`;
 }
 
+/** 同じ弦の上で道のりの出発点を探すフレットの上限（表示範囲外の候補にも使う）． */
+const MAX_FRET = 15;
+
 /**
- * 正解の位置に最も近い目印（正解と同じ音名は除く）を返す．
+ * 道のりの出発点の候補（正解と同じ弦の上の目印と，開放弦の音名を表示しているときの開放弦）を列挙する．
  * @param {number} s 正解の弦
  * @param {number} f 正解のフレット
- * @returns {{s:number, f:number, pc:number}|undefined} 目印の位置（目印なしなら undefined）
+ * @returns {{f:number, pc:number, kind:string, inRange:boolean}[]} 候補の配列（kind は 'land' か 'open'）
  */
-function nearestLandmark(s, f) {
+function routeStarts(s, f) {
   const pc = pcOf(s, f);
-  return positionsOf(landmarkPcs()).filter(p => p.pc !== pc).sort((a, b) => dist(a, { s, f }) - dist(b, { s, f }))[0];
+  const lpcs = landmarkPcs();
+  const out = [];
+  for (let g = 0; g <= MAX_FRET; g++) {
+    const gpc = pcOf(s, g);
+    if (gpc === pc || g === f) continue;
+    const inRange = g >= S().min && g <= S().max;
+    if (lpcs.includes(gpc)) out.push({ f: g, pc: gpc, kind: 'land', inRange });
+    else if (g === 0 && S().openLabels && NATURAL.includes(gpc)) out.push({ f: 0, pc: gpc, kind: 'open', inRange: true });
+  }
+  return out;
+}
+
+/**
+ * 正解と同じ弦の上で，出発点から正解まで幹音をたどる道のりを求める．
+ * 表示範囲内の出発点を優先し，その中で正解に近いものを選ぶ．
+ * @param {number} s 正解の弦
+ * @param {number} f 正解のフレット
+ * @returns {{s:number, from:object, frets:number[], dir:number, pcs:number[], steps:number[], naturals:number}|null}
+ *   出発点と，道のりの各音のフレット（出発点を含む）と stepPath() 相当の値（候補が無ければ null）
+ */
+export function routeOnString(s, f) {
+  const cands = routeStarts(s, f);
+  if (!cands.length) return null;
+  cands.sort((a, b) => (b.inRange - a.inRange) || (Math.abs(a.f - f) - Math.abs(b.f - f)) || (a.f - b.f));
+  const from = cands[0];
+  const path = stepPath(from.pc, pcOf(s, f), f > from.f ? 1 : -1);
+  const frets = [from.f];
+  path.steps.forEach(d => frets.push(frets[frets.length - 1] + d * path.dir));
+  return { s, from, frets, ...path };
 }
 
 /**
  * 目印の音から正解の音まで，幹音を1つずつたどった道のりを求める．
- * 上と下のうち近いほうへたどり，正解が♯・♭の音なら最後に半音（1フレット）進む．
+ * 向きを指定しなければ上と下のうち近いほうへたどり，正解が♯・♭の音なら最後に半音（1フレット）進む．
  * @param {number} fromPc 出発する音（目印．幹音）
  * @param {number} toPc 正解の音
+ * @param {number} [forceDir] 進む向き（+1 上／-1 下．省略時は近いほう）
  * @returns {{dir:number, pcs:number[], steps:number[], naturals:number}} 進む向き（+1 上／-1 下），
  *   たどる音（出発点を含む），各区間のフレット数，たどった幹音の区間数
  */
-export function stepPath(fromPc, toPc) {
+export function stepPath(fromPc, toPc, forceDir = 0) {
   const up = ivBetween(fromPc, toPc);
-  const dir = up <= 12 - up ? 1 : -1;
+  const dir = forceDir || (up <= 12 - up ? 1 : -1);
   let remain = dir > 0 ? up : 12 - up;
   const pcs = [fromPc];
   const steps = [];
@@ -201,19 +233,49 @@ export function stepPath(fromPc, toPc) {
 }
 
 /**
- * 回答後に距離ガイド上で色付けする道のり．
+ * 回答後の道のり（距離ガイドの色付けと指板の印に使う）．
  * @param {number} s 正解の弦
  * @param {number} f 正解のフレット
- * @returns {object|null} stepPath() の戻り値（解説 OFF・目印なしなら null）
+ * @returns {object|null} routeOnString() の戻り値（解説 OFF・出発点なしなら null）
  */
 export function explainPath(s, f) {
   if (!S().explain) return null;
-  const lm = nearestLandmark(s, f);
-  return lm ? stepPath(lm.pc, pcOf(s, f)) : null;
+  return routeOnString(s, f);
 }
 
 /**
- * 回答後の解説文を作る（同じ音の近い位置と，近くの目印からの度数と道のり）．
+ * 道のりの出発点と途中の音に付ける指板の印（表示範囲外の位置は除く）．
+ * @param {object|null} route routeOnString() の戻り値
+ * @returns {object[]} 指板のマークの配列（正解の位置は含まない）
+ */
+export function routeMarks(route) {
+  if (!route) return [];
+  const out = [];
+  route.frets.slice(0, -1).forEach((f, i) => {
+    if (f < S().min || f > S().max) return;
+    const start = i === 0;
+    out.push({ s: route.s, f, cls: start ? 'route start' : 'route', small: true, label: noteShort(route.pcs[i]) });
+  });
+  return out;
+}
+
+/**
+ * 道のりの解説文（1行）を作る．
+ * @param {object} route routeOnString() の戻り値
+ * @returns {string} 例：'同じ弦の C（3F）から完全4度上：C→D→E→F（2＋2＋1＝5フレット上）'
+ */
+function routeText(route) {
+  const total = route.steps.reduce((a, b) => a + b, 0);
+  const updown = route.dir > 0 ? '上' : '下';
+  const word = IV[total % 12].ja + updown;
+  const names = route.pcs.map(noteShort).join('→');
+  const sum = route.steps.length > 1 ? `${route.steps.join('＋')}＝${total}` : String(total);
+  const where = route.from.kind === 'open' ? '開放弦' : fretLabel(route.from.f) + (route.from.inRange ? '' : '，表示範囲外');
+  return `同じ弦の ${noteShort(route.from.pc)}（${where}）から${word}：${names}（${sum}フレット${updown}）`;
+}
+
+/**
+ * 回答後の解説文を作る（同じ音の近い位置と，同じ弦の上の出発点からの度数と道のり）．
  * @param {number} s 正解の弦
  * @param {number} f 正解のフレット
  * @returns {string} 解説文（解説 OFF や該当なしなら空文字）
@@ -226,15 +288,8 @@ export function explainText(s, f) {
   if (same.length) {
     lines.push('同じ音：' + same.map(p => `${p.s}弦${fretLabel(p.f)}（${octaveText(m, midi(p.s, p.f))}）`).join('，'));
   }
-  const lm = nearestLandmark(s, f);
-  if (lm) {
-    const path = stepPath(lm.pc, pcOf(s, f));
-    const total = path.steps.reduce((a, b) => a + b, 0);
-    const word = IV[total % 12].ja + (path.dir > 0 ? '上' : '下');
-    const route = path.pcs.map(noteShort).join('→');
-    const sum = path.steps.length > 1 ? `${path.steps.join('＋')}＝${total}` : String(total);
-    lines.push(`近くの ${noteShort(lm.pc)}（${lm.s}弦${fretLabel(lm.f)}）の${word}：${route}（${sum}フレット${path.dir > 0 ? '上' : '下'}）`);
-  }
+  const route = routeOnString(s, f);
+  if (route) lines.push(routeText(route));
   return lines.join('\n');
 }
 

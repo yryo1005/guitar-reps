@@ -229,3 +229,9 @@ svg.steps .half { fill: var(--accent); }
 svg.steps .arc.half { fill: none; }
 svg.steps .arc.on { stroke: var(--ok); stroke-width: 2.5; }
 svg.steps .sl.on, svg.steps .sf.on { fill: var(--ok); font-weight: 700; }
+
+/* 回答後の道のり（同じ弦の上の出発点と途中の幹音） */
+svg.fb .mk.route circle { fill: #1f3b2f; stroke: var(--ok); stroke-width: 1.5; }
+svg.fb .mk.route text { fill: var(--ok); font-size: 10px; }
+svg.fb .mk.route.start circle { fill: var(--ok); stroke: #0006; }
+svg.fb .mk.route.start text { fill: #111; }

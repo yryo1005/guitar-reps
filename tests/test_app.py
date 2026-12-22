@@ -466,9 +466,48 @@ def test_step_guide(page):
     page.wait_for_selector(".explain")
     text = page.locator(".explain").text_content()
     assert "→" in text and "フレット" in text, text
+    assert "同じ弦の" in text, text
     assert page.locator("svg.steps .arc.on").count() >= 1
     shot(page, "71_guide_feedback")
     goto(page, "find")
     assert page.locator("svg.steps").count() == 1
     goto(page, "interval")
     assert page.locator("svg.steps").count() == 0
+
+
+def test_route_on_string(page):
+    """道のりは正解と同じ弦の上で数え, 範囲内の目印か開放弦を出発点にし, 指板に道のりの印を付ける."""
+    goto(page)
+    set_settings(page, min=0, max=5, landmark="c", openLabels=True, explain=True)
+    res = page.evaluate(
+        """async () => {
+            const a = await import('./js/assist.js');
+            const f = (s, fr) => { const r = a.routeOnString(s, fr); return [r.from.kind, r.from.inRange, r.frets, r.pcs]; };
+            return {d5: f(5, 5), g6: f(6, 3), f4: f(4, 3), as5: f(5, 1), b5: f(5, 2), marks: a.routeMarks(a.routeOnString(6, 3)).map(m => [m.s, m.f, m.cls])};
+        }"""
+    )
+    assert res["d5"] == ["land", True, [3, 5], [0, 2]]
+    assert res["g6"] == ["open", True, [0, 1, 3], [4, 5, 7]]
+    assert res["f4"] == ["open", True, [0, 2, 3], [2, 4, 5]]
+    assert res["as5"] == ["open", True, [0, 1], [9, 10]]
+    assert res["b5"] == ["land", True, [3, 2], [0, 11]]
+    assert res["marks"] == [[6, 0, "route start"], [6, 1, "route"]]
+    # 開放弦の音名を出さず, 範囲内に目印も無いときは範囲外の目印から数える
+    set_settings(page, min=0, max=5, landmark="c", openLabels=False, explain=True)
+    res = page.evaluate(
+        """async () => {
+            const a = await import('./js/assist.js');
+            const r = a.routeOnString(6, 3);
+            return [r.from.inRange, r.frets, a.routeMarks(r).map(m => m.f), a.explainText(6, 3)];
+        }"""
+    )
+    assert res[0] is False and res[1] == [8, 7, 5, 3]
+    assert res[2] == [5]
+    assert "同じ弦の C（8F，表示範囲外）から完全4度下" in res[3], repr(res[3])
+    # 画面: 回答後に指板へ道のりの印が出る
+    set_settings(page, min=0, max=5, landmark="c", openLabels=True, explain=True, stepGuide=True, naturalOnly=True)
+    goto(page, "note")
+    page.locator(".ans").first.click()
+    page.wait_for_selector(".explain")
+    assert page.locator("svg.fb .mk.route.start").count() == 1
+    shot(page, "72_route_on_string")

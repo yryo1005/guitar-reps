@@ -7,7 +7,7 @@ import { S, state } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick } from '../pick.js';
 import { fretLabel, noteName, noteShort, noteButton } from '../ui.js';
-import { allowedPc, askablePosition, askableOnString, answerPcs, landmarkMarks, samePitchMarks, explainText, explainPath, stepGuide, assistLabel } from '../assist.js';
+import { allowedPc, askablePosition, askableOnString, answerPcs, landmarkMarks, samePitchMarks, explainText, explainPath, routeMarks, stepGuide, assistLabel } from '../assist.js';
 
 /**
  * 設定範囲内の全ポジションを列挙する．
@@ -64,7 +64,7 @@ export const note = {
   view(q, fb) {
     const cls = fb ? (fb.ok ? 'ok' : 'ng') : 'target';
     const marks = landmarkMarks({ s: q.s, f: q.f });
-    if (fb) marks.push(...samePitchMarks(q.s, q.f));
+    if (fb) marks.push(...routeMarks(fb.path), ...samePitchMarks(q.s, q.f));
     marks.push({ s: q.s, f: q.f, cls, label: fb ? noteShort(q.pc) : '?' });
     return {
       prompt: 'この位置の音名は？',
@@ -130,7 +130,7 @@ export const find = {
   view(q, fb) {
     const marks = landmarkMarks(null, q.pc);
     if (fb) {
-      marks.push(...samePitchMarks(fb.ans.s, fb.ans.f).filter(m => m.s !== q.s));
+      marks.push(...routeMarks(fb.path), ...samePitchMarks(fb.ans.s, fb.ans.f).filter(m => m.s !== q.s));
       for (let f = S().min; f <= S().max; f++) {
         if (pcOf(q.s, f) === q.pc) marks.push({ s: q.s, f, cls: 'ok', label: noteShort(q.pc) });
       }
