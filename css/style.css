@@ -215,3 +215,17 @@ svg.fb .openlab { fill: var(--accent); font-size: 11px; font-weight: 700; text-a
 .assist-tag { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--accent); background: #2a2416; border-radius: 8px; padding: 3px 8px; }
 .tag { font-size: 12px; }
 .seg button:disabled { opacity: .35; cursor: not-allowed; }
+
+/* 音の距離ガイド */
+.stepwrap { background: var(--card); border-radius: 12px; padding: 6px 4px 2px; margin-top: 6px; }
+svg.steps { display: block; width: 100%; height: auto; }
+svg.steps .sn { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; }
+svg.steps .sn.on { fill: var(--ok); }
+svg.steps .arc { fill: none; stroke: var(--sub); stroke-width: 1.5; stroke-linecap: round; }
+svg.steps .arc.half { stroke: var(--accent); }
+svg.steps .sl, svg.steps .sf { fill: var(--sub); font-size: 10px; text-anchor: middle; }
+svg.steps .sf { font-size: 9.5px; }
+svg.steps .half { fill: var(--accent); }
+svg.steps .arc.half { fill: none; }
+svg.steps .arc.on { stroke: var(--ok); stroke-width: 2.5; }
+svg.steps .sl.on, svg.steps .sf.on { fill: var(--ok); font-weight: 700; }

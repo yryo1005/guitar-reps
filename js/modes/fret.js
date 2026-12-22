@@ -7,7 +7,7 @@ import { S, state } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick } from '../pick.js';
 import { fretLabel, noteName, noteShort, noteButton } from '../ui.js';
-import { allowedPc, askablePosition, askableOnString, answerPcs, landmarkMarks, samePitchMarks, explainText, assistLabel } from '../assist.js';
+import { allowedPc, askablePosition, askableOnString, answerPcs, landmarkMarks, samePitchMarks, explainText, explainPath, stepGuide, assistLabel } from '../assist.js';
 
 /**
  * 設定範囲内の全ポジションを列挙する．
@@ -69,6 +69,7 @@ export const note = {
     return {
       prompt: 'この位置の音名は？',
       board: { marks },
+      under: stepGuide(fb && fb.path),
       body: noteButtons(q.pc, fb)
     };
   },
@@ -82,7 +83,8 @@ export const note = {
   judge(q, v) {
     pluck(midi(q.s, q.f));
     const val = +v;
-    return { ok: val === q.pc, val, msg: `${q.s}弦 ${fretLabel(q.f)} は ${noteName(q.pc)}`, extra: explainText(q.s, q.f) };
+    return { ok: val === q.pc, val, msg: `${q.s}弦 ${fretLabel(q.f)} は ${noteName(q.pc)}`,
+      extra: explainText(q.s, q.f), path: explainPath(q.s, q.f) };
   },
 
   /**
@@ -137,6 +139,7 @@ export const find = {
     return {
       prompt: `${q.s}弦で「${noteName(q.pc)}」は？`,
       board: { marks, hiString: q.s, tap: !fb, tapStrings: [q.s] },
+      under: stepGuide(fb && fb.path),
       hint: '光っている弦をタップ'
     };
   },
@@ -152,7 +155,7 @@ export const find = {
     const ok = pcOf(q.s, v.f) === q.pc;
     const msg = ok ? `${q.s}弦 ${fretLabel(v.f)} = ${noteName(q.pc)}` : `${q.s}弦の ${noteName(q.pc)} は緑の位置`;
     const ans = ok ? { s: q.s, f: v.f } : nearestOnString(q.s, q.pc, v.f);
-    return { ok, val: v, ans, msg, extra: explainText(ans.s, ans.f) };
+    return { ok, val: v, ans, msg, extra: explainText(ans.s, ans.f), path: explainPath(ans.s, ans.f) };
   },
 
   /**

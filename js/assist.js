@@ -19,9 +19,9 @@ export const LANDMARKS = {
 
 /** 初心者サポートのプリセット（設定に上書きする値）． */
 export const PRESETS = {
-  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true } },
-  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false } },
-  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false } }
+  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true } },
+  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false } },
+  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false } }
 };
 
 /**
@@ -160,26 +160,128 @@ function octaveText(m0, m1) {
 }
 
 /**
- * 回答後の解説文を作る（同じ音の近い位置と，近くの目印から見た度数）．
+ * 正解の位置に最も近い目印（正解と同じ音名は除く）を返す．
+ * @param {number} s 正解の弦
+ * @param {number} f 正解のフレット
+ * @returns {{s:number, f:number, pc:number}|undefined} 目印の位置（目印なしなら undefined）
+ */
+function nearestLandmark(s, f) {
+  const pc = pcOf(s, f);
+  return positionsOf(landmarkPcs()).filter(p => p.pc !== pc).sort((a, b) => dist(a, { s, f }) - dist(b, { s, f }))[0];
+}
+
+/**
+ * 目印の音から正解の音まで，幹音を1つずつたどった道のりを求める．
+ * 上と下のうち近いほうへたどり，正解が♯・♭の音なら最後に半音（1フレット）進む．
+ * @param {number} fromPc 出発する音（目印．幹音）
+ * @param {number} toPc 正解の音
+ * @returns {{dir:number, pcs:number[], steps:number[], naturals:number}} 進む向き（+1 上／-1 下），
+ *   たどる音（出発点を含む），各区間のフレット数，たどった幹音の区間数
+ */
+export function stepPath(fromPc, toPc) {
+  const up = ivBetween(fromPc, toPc);
+  const dir = up <= 12 - up ? 1 : -1;
+  let remain = dir > 0 ? up : 12 - up;
+  const pcs = [fromPc];
+  const steps = [];
+  let cur = fromPc;
+  for (;;) {
+    const i = NATURAL.indexOf(cur);
+    const next = NATURAL[(i + dir + NATURAL.length) % NATURAL.length];
+    const d = dir > 0 ? ivBetween(cur, next) : ivBetween(next, cur);
+    if (d > remain) break;
+    pcs.push(next);
+    steps.push(d);
+    remain -= d;
+    cur = next;
+  }
+  const naturals = steps.length;
+  if (remain > 0) { pcs.push(toPc); steps.push(remain); }
+  return { dir, pcs, steps, naturals };
+}
+
+/**
+ * 回答後に距離ガイド上で色付けする道のり．
+ * @param {number} s 正解の弦
+ * @param {number} f 正解のフレット
+ * @returns {object|null} stepPath() の戻り値（解説 OFF・目印なしなら null）
+ */
+export function explainPath(s, f) {
+  if (!S().explain) return null;
+  const lm = nearestLandmark(s, f);
+  return lm ? stepPath(lm.pc, pcOf(s, f)) : null;
+}
+
+/**
+ * 回答後の解説文を作る（同じ音の近い位置と，近くの目印からの度数と道のり）．
  * @param {number} s 正解の弦
  * @param {number} f 正解のフレット
  * @returns {string} 解説文（解説 OFF や該当なしなら空文字）
  */
 export function explainText(s, f) {
   if (!S().explain) return '';
-  const pc = pcOf(s, f);
   const m = midi(s, f);
   const lines = [];
   const same = samePitchPositions(s, f).slice(0, 2);
   if (same.length) {
     lines.push('同じ音：' + same.map(p => `${p.s}弦${fretLabel(p.f)}（${octaveText(m, midi(p.s, p.f))}）`).join('，'));
   }
-  const lm = positionsOf(landmarkPcs()).filter(p => p.pc !== pc).sort((a, b) => dist(a, { s, f }) - dist(b, { s, f }))[0];
+  const lm = nearestLandmark(s, f);
   if (lm) {
-    const iv = ivBetween(midi(lm.s, lm.f), m);
-    lines.push(`近くの ${noteShort(lm.pc)}（${lm.s}弦${fretLabel(lm.f)}）から数えて ${IV[iv].ja}（${IV[iv].k}・半音${iv}つ上）`);
+    const path = stepPath(lm.pc, pcOf(s, f));
+    const total = path.steps.reduce((a, b) => a + b, 0);
+    const word = IV[total % 12].ja + (path.dir > 0 ? '上' : '下');
+    const route = path.pcs.map(noteShort).join('→');
+    const sum = path.steps.length > 1 ? `${path.steps.join('＋')}＝${total}` : String(total);
+    lines.push(`近くの ${noteShort(lm.pc)}（${lm.s}弦${fretLabel(lm.f)}）の${word}：${route}（${sum}フレット${path.dir > 0 ? '上' : '下'}）`);
   }
   return lines.join('\n');
+}
+
+/** 距離ガイドに並べる幹音（B→C の半音が途中に現れるよう，C から12音）． */
+const GUIDE = [0, 2, 4, 5, 7, 9, 11, 0, 2, 4, 5, 7];
+
+/**
+ * 道のりを距離ガイド上の範囲（音のインデックス）に対応付ける．
+ * @param {object|null} path stepPath() の戻り値
+ * @returns {{lo:number, hi:number}|null} 色付けする音の範囲（対応できなければ null）
+ */
+function guideRange(path) {
+  if (!path || !path.naturals) return null;
+  const k = path.naturals;
+  const start = path.pcs[0];
+  if (path.dir > 0) {
+    const i = GUIDE.findIndex((pc, j) => pc === start && j + k < GUIDE.length);
+    return i < 0 ? null : { lo: i, hi: i + k };
+  }
+  for (let i = GUIDE.length - 1; i >= k; i--) if (GUIDE[i] === start) return { lo: i - k, hi: i };
+  return null;
+}
+
+/**
+ * 音の距離ガイド（幹音を横に並べ，隣どうしの間に弧と「全音・半音」とフレット数を書いた図）を作る．
+ * @param {object|null} [path] 色付けする道のり（stepPath() の戻り値）
+ * @returns {string} HTML 文字列（ガイド OFF なら空文字）
+ */
+export function stepGuide(path = null) {
+  if (!S().stepGuide) return '';
+  const W = 360, H = 66, pad = 14;
+  const gap = (W - pad * 2) / (GUIDE.length - 1);
+  const x = i => pad + i * gap;
+  const hl = guideRange(path);
+  const on = i => hl && i >= hl.lo && i <= hl.hi;
+  let g = `<svg class="steps" viewBox="0 0 ${W} ${H}" role="img" aria-label="音の距離ガイド">`;
+  GUIDE.forEach((pc, i) => {
+    g += `<text class="sn${on(i) ? ' on' : ''}" x="${x(i)}" y="14">${noteShort(pc)}</text>`;
+    if (i === GUIDE.length - 1) return;
+    const d = ivBetween(pc, GUIDE[i + 1]);
+    const x0 = x(i) + 4, x1 = x(i + 1) - 4, mx = (x0 + x1) / 2;
+    const cls = (d === 1 ? 'half' : 'whole') + (on(i) && on(i + 1) ? ' on' : '');
+    g += `<path class="arc ${cls}" d="M${x0} 22 Q${mx} 36 ${x1} 22"/>`;
+    g += `<text class="sl ${cls}" x="${mx}" y="46">${d === 1 ? '半音' : '全音'}</text>`;
+    g += `<text class="sf ${cls}" x="${mx}" y="59">${d}F</text>`;
+  });
+  return `<div class="stepwrap">${g}</svg></div>`;
 }
 
 /**

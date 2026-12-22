@@ -431,3 +431,44 @@ def test_note_fallback_when_no_candidates(page):
     goto(page, "note")
     assert page.locator(".ans").count() == 7
     answer_once(page)
+
+
+def test_step_path(page):
+    """目印から正解までの道のり: 近いほうの向きへ幹音をたどり, ♯の音は最後に半音進む."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const a = await import('./js/assist.js');
+            const f = (x, y) => { const p = a.stepPath(x, y); return [p.dir, p.pcs, p.steps, p.naturals]; };
+            return {cf: f(0, 5), cb: f(0, 11), ca: f(0, 9), dcs: f(2, 1), egs: f(4, 8), cg: f(0, 7)};
+        }"""
+    )
+    assert res["cf"] == [1, [0, 2, 4, 5], [2, 2, 1], 3]
+    assert res["cb"] == [-1, [0, 11], [1], 1]
+    assert res["ca"] == [-1, [0, 11, 9], [1, 2], 2]
+    assert res["dcs"] == [-1, [2, 1], [1], 0]
+    assert res["egs"] == [1, [4, 5, 7, 8], [1, 2, 1], 2]
+    assert res["cg"] == [-1, [0, 11, 9, 7], [1, 2, 2], 3]
+
+
+def test_step_guide(page):
+    """「はじめて」で音の距離ガイドが表示され, 回答後に解説の道のりがガイド上で色付けされる."""
+    goto(page, "settings")
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
+    assert stored(page)["settings"]["stepGuide"] is True
+    goto(page, "note")
+    assert page.locator("svg.steps .sn").count() == 12
+    assert page.locator("svg.steps .arc").count() == 11
+    assert page.locator("svg.steps .arc.half").count() == 3
+    assert page.locator("svg.steps .on").count() == 0
+    shot(page, "70_guide_question")
+    page.locator(".ans").first.click()
+    page.wait_for_selector(".explain")
+    text = page.locator(".explain").text_content()
+    assert "→" in text and "フレット" in text, text
+    assert page.locator("svg.steps .arc.on").count() >= 1
+    shot(page, "71_guide_feedback")
+    goto(page, "find")
+    assert page.locator("svg.steps").count() == 1
+    goto(page, "interval")
+    assert page.locator("svg.steps").count() == 0

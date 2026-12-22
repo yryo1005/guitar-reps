@@ -165,6 +165,7 @@ function render() {
     </div>
     <div class="prompt">${esc(v.prompt)}</div>
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
+    ${v.under || ''}
     <div class="fbmsg ${fb ? (fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
     ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
     ${v.body || ''}`;

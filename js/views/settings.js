@@ -41,9 +41,10 @@ export function renderSettings(el) {
     <div class="set"><label>おまかせ</label>${seg('set', 'assistPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.name]), currentPreset())}</div>
     <div class="set"><label>幹音のみ（♯♭なし）</label>${seg('set', 'naturalOnly', [[true, 'ON'], [false, 'OFF']], s.naturalOnly)}</div>
     <div class="set"><label>目印の音</label>${landmarkSeg(s)}</div>
+    <div class="set"><label>音の距離ガイド</label>${seg('set', 'stepGuide', [[true, '表示'], [false, 'なし']], s.stepGuide)}</div>
     <div class="set"><label>開放弦の音名</label>${seg('set', 'openLabels', [[true, '表示'], [false, 'なし']], s.openLabels)}</div>
     <div class="set"><label>回答後の解説</label>${seg('set', 'explain', [[true, 'ON'], [false, 'OFF']], s.explain)}</div>
-    <p class="muted" style="margin:6px 0 0">「はじめて」は 0〜5F・幹音のみ・目印C・開放弦の音名あり．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみを使ったラウンドは，履歴に 🔰 が付く．</p>
+    <p class="muted" style="margin:6px 0 0">「はじめて」は 0〜5F・幹音のみ・目印C・距離ガイドと開放弦の音名あり．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみを使ったラウンドは，履歴に 🔰 が付く．</p>
   </div>
   <h2>出題範囲</h2>
   <div class="card">
@@ -144,7 +145,7 @@ function applySetting(k, v) {
   if (k === 'preset') { const [a, b] = v.split('-').map(Number); S().min = a; S().max = b; }
   else if (k === 'perRound') S().perRound = +v;
   else if (k === 'assistPreset') Object.assign(S(), PRESETS[v].v);
-  else if (['smart', 'sound', 'naturalOnly', 'openLabels', 'explain'].includes(k)) S()[k] = v === 'true';
+  else if (['smart', 'sound', 'naturalOnly', 'openLabels', 'explain', 'stepGuide'].includes(k)) S()[k] = v === 'true';
   if (k === 'naturalOnly' && S().naturalOnly && S().landmark === 'natural') S().landmark = 'ceg';
   else S()[k] = v;
 }
