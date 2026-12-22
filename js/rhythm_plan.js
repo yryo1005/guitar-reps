@@ -2,6 +2,7 @@
  * リズム練習の進行表（問題ごとのテンポ・課題，目標時刻，クリックの時刻）を作る．
  * 音や画面には触れない純粋な計算のみを置き，自動テストから直接検証できるようにする．
  */
+import { generateScore } from './notation.js';
 
 /** 課題パターン．offs は1拍の中でタップすべき位置（拍に対する割合）． */
 export const PATTERNS = {
@@ -10,7 +11,8 @@ export const PATTERNS = {
   off8: { name: '8分の裏拍だけ', short: '裏拍', offs: [0.5] },
   e16: { name: '16分の2つ目だけ', short: '16分e', offs: [0.25] },
   a16: { name: '16分の4つ目だけ', short: '16分a', offs: [0.75] },
-  all16: { name: '16分すべて', short: '16分', offs: [0, 0.25, 0.5, 0.75] }
+  all16: { name: '16分すべて', short: '16分', offs: [0, 0.25, 0.5, 0.75] },
+  score: { name: 'リズム譜', short: '譜面', offs: null }
 };
 
 /** カウントインの拍数． */
@@ -60,7 +62,7 @@ export function drillBpms(n, lo, hi, rnd = Math.random) {
  * @returns {string[]} パターンのキーの配列
  */
 function randomPool(hands) {
-  return Object.keys(PATTERNS).filter(k => !(hands && k === 'q'));
+  return Object.keys(PATTERNS).filter(k => k !== 'score' && !(hands && k === 'q'));
 }
 
 /**
@@ -75,7 +77,7 @@ function segmentSpecs(o, rnd) {
   let last = null;
   return drillBpms(o.drillN, o.bpmMin, o.bpmMax, rnd).map(bpm => {
     let pat = o.pattern;
-    if (o.rRandom) {
+    if (o.rRandom && pat !== 'score') {
       const cands = pool.filter(k => k !== last);
       pat = cands[Math.floor(rnd() * cands.length)];
     }
@@ -103,6 +105,26 @@ function handTargets(seg, si, hand, offs) {
 }
 
 /**
+ * リズム譜の音符ごとの目標時刻を1問ぶん作る．判定の窓は前後の音符との間隔の半分（上限あり）．
+ * @param {object} seg 問題（start, spb, score）
+ * @param {number} si 問題の番号
+ * @returns {object[]} 目標の配列（key は譜面の音符の識別子 '問題-小節-添字'）
+ */
+function scoreTargets(seg, si) {
+  const out = [];
+  seg.score.forEach((items, b) => items.forEach((it, i) => {
+    if (it.rest) return;
+    out.push({ t: seg.start + (COUNT_IN + b * 4 + it.pos / 4) * seg.spb, d: null, hand: 'R', seg: si, key: `${si}-${b}-${i}` });
+  }));
+  out.forEach((tg, k) => {
+    const prev = k > 0 ? tg.t - out[k - 1].t : Infinity;
+    const next = k < out.length - 1 ? out[k + 1].t - tg.t : Infinity;
+    tg.win = Math.min(MAX_WIN, Math.min(prev, next, seg.spb) * 0.5);
+  });
+  return out;
+}
+
+/**
  * 練習全体の進行表を作る．
  * @param {object} o 設定
  * @param {number} o.t0 開始時刻（AudioContext の秒）
@@ -116,6 +138,7 @@ function handTargets(seg, si, hand, offs) {
  * @param {string} o.pattern 右手（片手のときはその手）の課題
  * @param {boolean} o.rRandom ドリルで右手の課題を問題ごとにランダムにするなら true
  * @param {string} o.rClick 'always'（ずっと鳴らす）か 'countin'（カウントインだけ）
+ * @param {number} [o.rLevel] リズム譜の難しさ（1〜3）
  * @param {function(): number} [rnd] 乱数関数
  * @returns {{segs:object[], targets:object[], clicks:{t:number, accent:boolean, vol:number}[], end:number}}
  *   問題（start, playStart, end, bpm, spb, pat, beats），目標（時刻順），クリック，終了時刻
@@ -129,7 +152,10 @@ export function buildPlan(o, rnd = Math.random) {
     const spb = 60 / sp.bpm;
     const seg = { ...sp, spb, start: t, playStart: t + COUNT_IN * spb, end: t + (COUNT_IN + sp.beats) * spb };
     segs.push(seg);
-    targets.push(...handTargets(seg, si, 'R', PATTERNS[sp.pat].offs));
+    if (sp.pat === 'score') {
+      seg.score = generateScore(sp.beats / 4, o.rLevel || 1, rnd);
+      targets.push(...scoreTargets(seg, si));
+    } else targets.push(...handTargets(seg, si, 'R', PATTERNS[sp.pat].offs));
     if (o.hands) targets.push(...handTargets(seg, si, 'L', PATTERNS.q.offs));
     for (let b = 0; b < COUNT_IN + sp.beats; b++) {
       const countIn = b < COUNT_IN;

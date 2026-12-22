@@ -587,3 +587,62 @@ def test_rhythm_hands_drill(page):
     assert "両手" in page.locator('a[href="#/rhythm"]').text_content()
     goto(page, "progress")
     assert page.locator("svg.tchart").count() == 1
+
+
+def test_notation_generate(page):
+    """リズム譜の生成: 各小節は16分16個ぶんで隙間がなく, 音符が2つ以上あり, 難しさに応じた音価だけが出る."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const n = await import('./js/notation.js');
+            let x = 0.37;
+            const rnd = () => (x = (x * 9301 + 0.49297) % 1);
+            const out = {};
+            for (const lv of [1, 2, 3]) {
+                const bars = n.generateScore(200, lv, rnd);
+                out[lv] = {
+                    ok: bars.every(b => { let p = 0; for (const it of b) { if (it.pos !== p) return false; p += it.dur; } return p === 16; }),
+                    notes: Math.min(...bars.map(b => b.filter(it => !it.rest).length)),
+                    durs: [...new Set(bars.flat().map(it => (it.rest ? 'r' : '') + it.dur))].sort(),
+                };
+            }
+            out.svg = n.scoreSvg(n.generateScore(2, 3, rnd), {cursor: true}).length > 100;
+            return out;
+        }"""
+    )
+    for lv in ("1", "2", "3"):
+        assert res[lv]["ok"] and res[lv]["notes"] >= 2, (lv, res[lv])
+    assert set(res["1"]["durs"]) <= {"2", "4", "8", "r4"}
+    assert "6" in res["2"]["durs"] and "r2" in res["2"]["durs"] and "1" not in res["2"]["durs"]
+    assert "1" in res["3"]["durs"] and "3" in res["3"]["durs"]
+    assert res["svg"]
+
+
+def test_rhythm_score_session(page):
+    """リズム譜（上級, 4小節）: 譜面が表示され, 音符ごとに判定して色付けし, 結果に譜面全体が出る."""
+    goto(page)
+    set_settings(page, pattern="score", rLevel=3, rTempo="fixed", bars=4, bpm=100, rHands=False, rClick="always")
+    goto(page, "rhythm")
+    assert page.locator('[data-k="rLevel"]').count() == 3
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector(".scorebox svg.score")
+    assert page.locator(".scorebox svg.score .ln").count() == 2
+    n = page.evaluate(
+        """async () => {
+            const r = await import('./js/rhythm.js');
+            const a = await import('./js/audio.js');
+            const s = r.currentSession();
+            const ts = a.getCtx().getOutputTimestamp();
+            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
+            s.targets.slice(0, -2).forEach(tg => r.onTap({timeStamp: perf(tg.t) + 5}, 'R'));
+            return s.targets.length;
+        }"""
+    )
+    assert page.locator(".scorebox .nt.perfect").count() >= 1
+    shot(page, "37_rhythm_score_play")
+    page.wait_for_selector("text=譜面の結果", timeout=20000)
+    assert page.locator(".scorebox.result .nt.perfect").count() == n - 2
+    assert page.locator(".scorebox.result .nt.miss").count() == 2
+    shot(page, "38_rhythm_score_result", full=True)
+    r = stored(page)["rhythm"][-1]
+    assert r["pattern"] == "score" and r["level"] == 3 and r["n"] == n and r["perfect"] == n - 2

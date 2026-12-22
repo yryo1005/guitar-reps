@@ -241,3 +241,28 @@ svg.fb .mk.route.start text { fill: #111; }
 .pads2 .pad { font-size: 22px; }
 .pad small { font-size: 13px; letter-spacing: 0; color: var(--sub); font-weight: 600; }
 .pad[data-hand="L"] { background: #1c2430; }
+
+/* リズム譜 */
+.scorebox { background: var(--card); border-radius: 12px; padding: 6px 4px; margin: 8px 0 4px; }
+.scorebox.result { padding: 10px 6px; }
+svg.score { display: block; width: 100%; height: auto; }
+svg.score .ln { stroke: var(--sub); stroke-width: 1; }
+svg.score .bl { stroke: var(--sub); stroke-width: 1.2; }
+svg.score .bn { fill: var(--sub); font-size: 9px; text-anchor: middle; opacity: .7; }
+svg.score .lb { fill: var(--sub); font-size: 9px; }
+svg.score .hd, svg.score .dt, svg.score .bm, svg.score .rsd { fill: var(--text); }
+svg.score .hd.open { fill: none; stroke: var(--text); stroke-width: 1.6; }
+svg.score .st { stroke: var(--text); stroke-width: 1.4; }
+svg.score .fl, svg.score .rs { fill: none; stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+svg.score .nt.perfect .hd, svg.score .nt.perfect .dt { fill: var(--ok); }
+svg.score .nt.good .hd, svg.score .nt.good .dt { fill: var(--good); }
+svg.score .nt.miss .hd, svg.score .nt.miss .dt { fill: var(--ng); }
+svg.score .nt.perfect .st { stroke: var(--ok); }
+svg.score .nt.good .st { stroke: var(--good); }
+svg.score .nt.miss .st { stroke: var(--ng); }
+svg.score .nt.perfect .hd.open { fill: none; stroke: var(--ok); }
+svg.score .nt.good .hd.open { fill: none; stroke: var(--good); }
+svg.score .nt.miss .hd.open { fill: none; stroke: var(--ng); }
+svg.score .cur { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.pad.short { height: 26vh; min-height: 150px; }
+.legend .pf, .legend .gd, .legend .ms { font-size: 12px; }
