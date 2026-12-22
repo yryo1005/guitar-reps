@@ -2,7 +2,7 @@
  * 初心者サポート：幹音のみの出題，目印の音，回答後の解説（同じ音の位置と目印からの度数），プリセット．
  * 音名当て（note）と位置探し（find）から使う．
  */
-import { IV, midi, pcOf, ivBetween } from './music.js';
+import { IV, OPEN, midi, pcOf, ivBetween } from './music.js';
 import { S } from './store.js';
 import { fretLabel, noteShort } from './ui.js';
 
@@ -43,6 +43,31 @@ export function currentPreset() {
  */
 export function allowedPc(pc) {
   return !S().naturalOnly || NATURAL.includes(pc);
+}
+
+/**
+ * 音名当てで出題してよい位置か．幹音のみの設定に加え，ヒントで答えが見えている位置
+ * （目印と同じ音名，開放弦の音名を表示しているときの開放弦）を除く．
+ * @param {number} s 弦番号
+ * @param {number} f フレット番号
+ * @returns {boolean} 出題可能なら true
+ */
+export function askablePosition(s, f) {
+  const pc = pcOf(s, f);
+  if (!allowedPc(pc) || landmarkPcs().includes(pc)) return false;
+  return !(S().openLabels && f === 0);
+}
+
+/**
+ * 位置探しで出題してよい「弦と音名」の組か．幹音のみの設定に加え，目印と同じ音名と，
+ * 開放弦の音名を表示しているときのその弦の開放弦の音名を除く．
+ * @param {number} s 弦番号
+ * @param {number} pc ピッチクラス
+ * @returns {boolean} 出題可能なら true
+ */
+export function askableOnString(s, pc) {
+  if (!allowedPc(pc) || landmarkPcs().includes(pc)) return false;
+  return !(S().openLabels && pc === OPEN[s] % 12);
 }
 
 /**

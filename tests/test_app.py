@@ -347,6 +347,8 @@ def test_pwa_assets(page):
 
 
 NATURAL_NAMES = {"C", "D", "E", "F", "G", "A", "B"}
+OPEN_MIDI = {1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40}
+OPEN_NAME = {1: "E", 2: "B", 3: "G", 4: "D", 5: "A", 6: "E"}
 
 
 def test_beginner_note(page):
@@ -379,23 +381,53 @@ def test_beginner_note(page):
     page.wait_for_selector("text=サポートあり")
     shot(page, "64_result_assist")
     assert stored(page)["rounds"][-1]["assist"] == "幹音のみ・目印C"
+    # 開放弦（音名を表示中）と目印の C は出題されない
+    for key in stored(page)["stats"]["note"]:
+        s_, f_ = map(int, key.split("-"))
+        assert f_ != 0, key
+        assert (OPEN_MIDI[s_] + f_) % 12 != 0, key
     goto(page, "progress")
     assert page.locator(".list .tag").count() == 1
 
 
 def test_beginner_find_hides_answer(page):
-    """位置探しでは, 出題中の音と同じ音名の目印を表示しない. 解説で正解位置の情報が出る."""
+    """位置探しで, 目印の音と, 開放弦の音名を表示中のその弦の開放弦の音は出題されない.
+
+    目印「幹音」・幹音のみ OFF（♯♭だけを練習する設定）で検証する.
+    """
     goto(page)
-    set_settings(page, naturalOnly=True, landmark="natural", openLabels=False)
+    set_settings(page, naturalOnly=False, landmark="natural", openLabels=True)
     goto(page, "find")
-    for _ in range(5):
+    for _ in range(6):
         prompt = page.locator(".prompt").text_content()
+        s_ = int(prompt.split("弦")[0])
         asked = prompt.split("「")[1].split("」")[0]
-        assert asked in NATURAL_NAMES
-        lands = page.locator("svg.fb .mk.land text").all_text_contents()
-        assert lands and asked not in lands
+        assert asked.split("/")[0] not in NATURAL_NAMES, asked
+        assert asked != OPEN_NAME[s_]
+        assert page.locator("svg.fb .mk.land").count() > 0
         page.locator(".hit").first.click(force=True)
         page.wait_for_selector(".explain")
         page.click('[data-act="next"]')
         page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
     shot(page, "65_find_assist")
+
+
+def test_assist_settings_combo(page):
+    """幹音のみ ON では目印「幹音」を選べず, ON にした時点で目印「幹音」は「C・E・G」に切り替わる."""
+    goto(page)
+    set_settings(page, naturalOnly=False, landmark="natural")
+    goto(page, "settings")
+    assert page.locator('[data-k="landmark"][data-v="natural"]').is_enabled()
+    page.click('[data-act="set"][data-k="naturalOnly"][data-v="true"]')
+    st = stored(page)["settings"]
+    assert st["naturalOnly"] is True and st["landmark"] == "ceg"
+    assert page.locator('[data-k="landmark"][data-v="natural"]').is_disabled()
+
+
+def test_note_fallback_when_no_candidates(page):
+    """出題候補が無くなる設定でも, エラーにならず出題される（条件を緩めて出題）."""
+    goto(page)
+    set_settings(page, naturalOnly=True, landmark="natural", strings=[6], min=0, max=3, openLabels=True)
+    goto(page, "note")
+    assert page.locator(".ans").count() == 7
+    answer_once(page)

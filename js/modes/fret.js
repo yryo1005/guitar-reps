@@ -7,7 +7,7 @@ import { S, state } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick } from '../pick.js';
 import { fretLabel, noteName, noteShort, noteButton } from '../ui.js';
-import { allowedPc, answerPcs, landmarkMarks, samePitchMarks, explainText, assistLabel } from '../assist.js';
+import { allowedPc, askablePosition, askableOnString, answerPcs, landmarkMarks, samePitchMarks, explainText, assistLabel } from '../assist.js';
 
 /**
  * 設定範囲内の全ポジションを列挙する．
@@ -48,8 +48,10 @@ export const note = {
    */
   gen(lastKey) {
     const all = positions();
-    const cands = all.filter(p => allowedPc(pcOf(p.s, p.f)));
-    const p = wpick(cands.length ? cands : all, p => p.s + '-' + p.f, state.stats.note, lastKey);
+    const strict = all.filter(p => askablePosition(p.s, p.f));
+    const loose = all.filter(p => allowedPc(pcOf(p.s, p.f)));
+    const cands = strict.length ? strict : (loose.length ? loose : all);   // 候補が無いときは条件を緩める
+    const p = wpick(cands, p => p.s + '-' + p.f, state.stats.note, lastKey);
     return { key: p.s + '-' + p.f, s: p.s, f: p.f, pc: pcOf(p.s, p.f) };
   },
 
@@ -104,12 +106,15 @@ export const find = {
    * @returns {{key:string, s:number, pc:number}} 問題
    */
   gen(lastKey) {
-    const items = [];
+    const all = [];
     for (const s of S().strings) {
       const set = new Set();
       for (let f = S().min; f <= S().max; f++) set.add(pcOf(s, f));
-      for (const pc of set) if (allowedPc(pc)) items.push({ s, pc });
+      for (const pc of set) all.push({ s, pc });
     }
+    const strict = all.filter(it => askableOnString(it.s, it.pc));
+    const loose = all.filter(it => allowedPc(it.pc));
+    const items = strict.length ? strict : (loose.length ? loose : all);   // 候補が無いときは条件を緩める
     const it = wpick(items, it => it.s + '-' + it.pc, state.stats.find, lastKey);
     return { key: it.s + '-' + it.pc, s: it.s, pc: it.pc };
   },
