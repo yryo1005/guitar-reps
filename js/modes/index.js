@@ -19,7 +19,7 @@ export const CATEGORIES = [
 ];
 
 /** リズム練習の表示情報（ホーム・履歴で使う）． */
-export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 'メトロノームに合わせてタップ．表拍・裏拍・16分' };
+export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 'メトロノームに合わせてタップ．裏拍・16分・両手・テンポが変わるドリル' };
 
 /**
  * モード ID から表示名を得る．

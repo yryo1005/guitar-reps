@@ -235,3 +235,9 @@ svg.fb .mk.route circle { fill: #1f3b2f; stroke: var(--ok); stroke-width: 1.5; }
 svg.fb .mk.route text { fill: var(--ok); font-size: 10px; }
 svg.fb .mk.route.start circle { fill: var(--ok); stroke: #0006; }
 svg.fb .mk.route.start text { fill: #111; }
+
+/* リズム：両手のパッド */
+.pads2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pads2 .pad { font-size: 22px; }
+.pad small { font-size: 13px; letter-spacing: 0; color: var(--sub); font-weight: 600; }
+.pad[data-hand="L"] { background: #1c2430; }

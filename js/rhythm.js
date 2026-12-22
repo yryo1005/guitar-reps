@@ -1,28 +1,22 @@
 /**
  * リズム練習：メトロノームに合わせたタップの判定と，端末遅延のキャリブレーション．
- * 時刻はすべて AudioContext の時刻（秒）で扱う．
+ * 片手と両手（左手4分＋右手の課題），固定テンポと問題ごとにテンポが変わるドリルに対応する．
+ * 時刻はすべて AudioContext の時刻（秒）で扱う．進行表の計算は rhythm_plan.js にある．
  */
 import { S, save, pushRhythm, pushRound, addDay } from './store.js';
 import { getCtx, click, eventAudioTime } from './audio.js';
 import { esc, seg } from './ui.js';
+import { PATTERNS, COUNT_IN, DRILL_BARS, BPM_LIMIT, buildPlan, segmentAt } from './rhythm_plan.js';
 
-/** 課題パターン．offs は1拍の中でタップすべき位置（拍に対する割合）． */
-export const PATTERNS = {
-  q: { name: '4分（表拍）', short: '4分', offs: [0] },
-  e8: { name: '8分すべて', short: '8分', offs: [0, 0.5] },
-  off8: { name: '8分の裏拍だけ', short: '裏拍', offs: [0.5] },
-  e16: { name: '16分の2つ目だけ', short: '16分e', offs: [0.25] },
-  a16: { name: '16分の4つ目だけ', short: '16分a', offs: [0.75] },
-  all16: { name: '16分すべて', short: '16分', offs: [0, 0.25, 0.5, 0.75] }
-};
+export { PATTERNS };
 
 /** 判定のしきい値（ms）． */
 export const PERFECT_MS = 30;
 export const GOOD_MS = 70;
-/** カウントインの拍数． */
-const COUNT_IN = 4;
 /** キャリブレーションで判定に使う拍数． */
 const CALIB_BEATS = 16;
+/** 手の表示名． */
+const HAND_NAME = { L: '左手', R: '右手' };
 
 /** 進行中のセッション（無ければ null）． */
 let sess = null;
@@ -110,7 +104,64 @@ export function lagText(ms) {
   return r > 0 ? `+${r}ms もたり` : `${r}ms 走り`;
 }
 
+/**
+ * 保存済みの記録やセッションの内容を短い文にする（ホーム・進捗に表示）．
+ * @param {object} r リズムの記録（pattern, bpm, hands?, drill?, bpmMin?, bpmMax?）
+ * @returns {string} '両手・裏拍・60〜120 BPM' など
+ */
+export function sessionLabel(r) {
+  const pat = r.pattern === 'mix' ? 'ランダム' : (PATTERNS[r.pattern] ? PATTERNS[r.pattern].short : r.pattern);
+  const bpm = r.drill ? `${r.bpmMin}〜${r.bpmMax}` : r.bpm;
+  return `${r.hands ? '両手・' : ''}${pat}・${bpm} BPM`;
+}
+
 /* ================= 画面：設定 ================= */
+
+/**
+ * BPM を増減するボタン付きの表示を作る．
+ * @param {string} key 設定のキー（bpm, bpmMin, bpmMax）
+ * @param {string} label 見出し
+ * @returns {string} HTML 文字列
+ */
+function bpmControl(key, label) {
+  return `<div class="set"><label>${label}</label>
+      <div class="row bpm">
+        <button class="mini" data-act="bpm" data-k="${key}" data-v="-5">−</button>
+        <b data-bpm="${key}">${S()[key]}</b><span class="muted">BPM</span>
+        <button class="mini" data-act="bpm" data-k="${key}" data-v="5">＋</button>
+      </div></div>`;
+}
+
+/**
+ * テンポの設定欄（固定なら BPM と長さ，ドリルなら BPM の範囲と問題数）を作る．
+ * @returns {string} HTML 文字列
+ */
+function tempoFields() {
+  const s = S();
+  if (s.rTempo !== 'drill') {
+    return bpmControl('bpm', 'テンポ') +
+      `<input type="range" id="bpmRange" min="${BPM_LIMIT[0]}" max="${BPM_LIMIT[1]}" step="1" value="${s.bpm}" aria-label="テンポ">
+      <div class="set"><label>長さ</label>${seg('rset', 'bars', [[4, '4小節'], [8, '8小節'], [16, '16小節']], s.bars)}</div>`;
+  }
+  return bpmControl('bpmMin', 'BPM 最低') + bpmControl('bpmMax', 'BPM 最高') +
+    `<div class="set"><label>問題数</label>${seg('rset', 'drillN', [[4, '4問'], [8, '8問'], [12, '12問']], s.drillN)}</div>
+    <div class="set"><label>${s.rHands ? '右手の' : ''}課題</label>${seg('rset', 'rRandom', [[false, '固定'], [true, '問題ごとにランダム']], s.rRandom)}</div>`;
+}
+
+/**
+ * 準備画面の下に出す説明文を作る．
+ * @returns {string} HTML 文字列
+ */
+function setupNote() {
+  const s = S();
+  const how = s.rHands
+    ? '左のパッドを左手で4分音符，右のパッドを右手で課題のリズムでタップ（PC は F キーが左手，J キーが右手）．'
+    : '課題の位置で画面のパッドをタップ（PC はスペースキーも可）．';
+  const drill = s.rTempo === 'drill' ? `1問は${DRILL_BARS}小節．問題ごとに BPM が変わり，毎回4拍のカウントインが入る．` : '4拍のカウントインの後に始まる．';
+  const clickNote = s.rClick === 'countin' ? 'クリックはカウントインだけ鳴り，その後は自分で拍を保つ．' : 'クリックは毎拍鳴る．';
+  return `<p class="muted">${drill}${how}${clickNote}<br>
+  遅延補正：${s.latency}ms　<a href="#/calibrate">キャリブレーション</a></p>`;
+}
 
 /**
  * リズム練習の準備画面を描画する．
@@ -123,34 +174,53 @@ export function renderRhythmSetup(el) {
   el.innerHTML = `
   <div class="prompt">リズム練習</div>
   <div class="card">
-    <div class="set col"><label>課題</label>${seg('rset', 'pattern', Object.entries(PATTERNS).map(([k, p]) => [k, p.name]), s.pattern)}</div>
-    <div class="set"><label>テンポ</label>
-      <div class="row bpm">
-        <button class="mini" data-act="bpm" data-v="-5">−</button>
-        <b id="bpmVal">${s.bpm}</b><span class="muted">BPM</span>
-        <button class="mini" data-act="bpm" data-v="5">＋</button>
-      </div></div>
-    <input type="range" id="bpmRange" min="40" max="200" step="1" value="${s.bpm}" aria-label="テンポ">
-    <div class="set"><label>長さ</label>${seg('rset', 'bars', [[4, '4小節'], [8, '8小節'], [16, '16小節']], s.bars)}</div>
+    <div class="set"><label>叩く手</label>${seg('rset', 'rHands', [[false, '片手'], [true, '両手']], s.rHands)}</div>
+    <div class="set col"><label>${s.rHands ? '右手の課題（左手は4分）' : '課題'}</label>${seg('rset', 'pattern', Object.entries(PATTERNS).map(([k, p]) => [k, p.name]), s.pattern)}</div>
+    <div class="set"><label>テンポ</label>${seg('rset', 'rTempo', [['fixed', '固定'], ['drill', '問題ごとに変える']], s.rTempo)}</div>
+    ${tempoFields()}
+    <div class="set"><label>クリック</label>${seg('rset', 'rClick', [['always', 'ずっと鳴らす'], ['countin', 'カウントインだけ']], s.rClick)}</div>
   </div>
   <button class="btn" data-act="rstart">スタート</button>
-  <p class="muted">4拍のカウントインの後，課題の位置で画面のパッドをタップ（PC はスペースキーも可）．クリックは毎拍鳴ります．<br>
-  遅延補正：${s.latency}ms　<a href="#/calibrate">キャリブレーション</a></p>`;
-  el.querySelector('#bpmRange').oninput = e => setBpm(+e.target.value);
+  ${setupNote()}`;
+  const range = el.querySelector('#bpmRange');
+  if (range) range.oninput = e => setBpm('bpm', +e.target.value);
 }
 
 /**
- * テンポを変更して保存する．
- * @param {number} bpm 新しいテンポ
+ * テンポ（固定の BPM，またはドリルの最低・最高）を変更して保存する．
+ * 最低が最高を超えないように，もう一方も合わせて動かす．
+ * @param {string} key 'bpm' | 'bpmMin' | 'bpmMax'
+ * @param {number} bpm 新しい値
  * @returns {void}
  */
-function setBpm(bpm) {
-  S().bpm = Math.max(40, Math.min(200, Math.round(bpm)));
+function setBpm(key, bpm) {
+  const s = S();
+  s[key] = Math.max(BPM_LIMIT[0], Math.min(BPM_LIMIT[1], Math.round(bpm)));
+  if (key === 'bpmMin' && s.bpmMax < s.bpmMin) s.bpmMax = s.bpmMin;
+  if (key === 'bpmMax' && s.bpmMin > s.bpmMax) s.bpmMin = s.bpmMax;
   save();
-  const v = view.querySelector('#bpmVal');
+  for (const k of ['bpm', 'bpmMin', 'bpmMax']) {
+    const b = view.querySelector(`[data-bpm="${k}"]`);
+    if (b) b.textContent = s[k];
+  }
   const r = view.querySelector('#bpmRange');
-  if (v) v.textContent = S().bpm;
-  if (r) r.value = S().bpm;
+  if (r) r.value = s.bpm;
+}
+
+/** 準備画面の設定のうち，数値・真偽値として保存するキー． */
+const NUM_KEYS = ['bars', 'drillN'];
+const BOOL_KEYS = ['rHands', 'rRandom'];
+
+/**
+ * 準備画面のボタンの値を設定の型に変換する．
+ * @param {string} k 設定のキー
+ * @param {string} v ボタンの data-v
+ * @returns {number|boolean|string} 変換した値
+ */
+function parseSetting(k, v) {
+  if (NUM_KEYS.includes(k)) return +v;
+  if (BOOL_KEYS.includes(k)) return v === 'true';
+  return v;
 }
 
 /**
@@ -163,11 +233,10 @@ export function handleRhythmClick(e) {
   if (!el) return false;
   const a = el.dataset.act;
   if (a === 'rset') {
-    const k = el.dataset.k;
-    S()[k] = k === 'bars' ? +el.dataset.v : el.dataset.v;
+    S()[el.dataset.k] = parseSetting(el.dataset.k, el.dataset.v);
     save();
     renderRhythmSetup(view);
-  } else if (a === 'bpm') setBpm(S().bpm + +el.dataset.v);
+  } else if (a === 'bpm') setBpm(el.dataset.k || 'bpm', S()[el.dataset.k || 'bpm'] + +el.dataset.v);
   else if (a === 'rstart') startSession(view, false);
   else if (a === 'calstart') startSession(view, true);
   else if (a === 'rsetup') renderRhythmSetup(view);
@@ -185,9 +254,26 @@ export function handleRhythmClick(e) {
 /* ================= セッションの進行 ================= */
 
 /**
+ * 進行表の作成に使う設定を返す（キャリブレーションは 100BPM の4分，片手，クリックあり）．
+ * @param {boolean} calib キャリブレーションなら true
+ * @param {number} t0 開始時刻（秒）
+ * @returns {object} buildPlan() に渡す設定
+ */
+function planOptions(calib, t0) {
+  const s = S();
+  if (calib) {
+    return { t0, hands: false, tempo: 'fixed', bpm: 100, bars: CALIB_BEATS / 4, pattern: 'q', rClick: 'always' };
+  }
+  return {
+    t0, hands: !!s.rHands, tempo: s.rTempo, bpm: s.bpm, bars: s.bars,
+    bpmMin: s.bpmMin, bpmMax: s.bpmMax, drillN: s.drillN, pattern: s.pattern, rRandom: !!s.rRandom, rClick: s.rClick
+  };
+}
+
+/**
  * タップ練習またはキャリブレーションを開始する．
  * @param {HTMLElement} el 描画先の要素
- * @param {boolean} calib キャリブレーションなら true（100BPM の4分，遅延補正なし）
+ * @param {boolean} calib キャリブレーションなら true（遅延補正なし）
  * @returns {void}
  */
 export function startSession(el, calib) {
@@ -195,52 +281,55 @@ export function startSession(el, calib) {
   view = el;
   const ac = getCtx();
   if (!ac) { el.innerHTML = '<p>この端末では音を再生できないため，リズム練習を利用できません．</p>'; return; }
-  const bpm = calib ? 100 : S().bpm;
-  const pat = calib ? 'q' : S().pattern;
-  const beats = calib ? CALIB_BEATS : S().bars * 4;
-  const spb = 60 / bpm;
-  const t0 = ac.currentTime + 0.4;
-  const offs = PATTERNS[pat].offs;
-  const targets = [];
-  for (let b = COUNT_IN; b < COUNT_IN + beats; b++) {
-    for (const o of offs) targets.push({ t: t0 + (b + o) * spb, d: null });
-  }
-  const gap = spb * (offs.length > 1 ? offs[1] - offs[0] : 1);
+  const o = planOptions(calib, ac.currentTime + 0.4);
+  const plan = buildPlan(o);
   sess = {
-    calib, bpm, pat, beats, spb, t0, targets, extra: 0, last: null,
-    win: Math.min(0.18, gap * 0.5),
-    end: t0 + (COUNT_IN + beats) * spb + 0.25,
+    calib, opts: o, hands: o.hands, drill: o.tempo === 'drill', clickAll: o.rClick !== 'countin',
+    segs: plan.segs, targets: plan.targets, end: plan.end,
+    bpm: plan.segs[0].bpm, pat: o.rRandom ? 'mix' : o.pattern,
+    extra: { L: 0, R: 0 }, last: { L: null, R: null }, shownSeg: -1,
     latency: calib ? 0 : S().latency / 1000
   };
-  for (let b = 0; b < COUNT_IN + beats; b++) click(t0 + b * spb, b % 4 === 0, b < COUNT_IN ? 0.8 : 1);
+  for (const c of plan.clicks) click(c.t, c.accent, c.vol);
   renderPlay();
   tick();
 }
 
 /**
- * パッドのタップ（またはキー入力）を処理する．最も近い未判定の目標に対応付ける．
+ * パッドのタップ（またはキー入力）を処理する．同じ手の最も近い未判定の目標に対応付ける．
  * @param {Event} e pointerdown / keydown イベント
+ * @param {string} [hand] 'L' か 'R'（片手の練習では常に 'R' として扱う）
  * @returns {void}
  */
-export function onTap(e) {
+export function onTap(e, hand = 'R') {
   if (!sess) return;
+  const h = sess.hands ? hand : 'R';
   const t = eventAudioTime(e) - sess.latency;
-  if (t < sess.targets[0].t - sess.win) return;     // カウントイン中は無視
   let best = null;
   for (const tg of sess.targets) {
-    if (tg.d !== null) continue;
+    if (tg.d !== null || tg.hand !== h) continue;
     if (!best || Math.abs(tg.t - t) < Math.abs(best.t - t)) best = tg;
   }
-  const pad = view.querySelector('.pad');
-  if (best && Math.abs(best.t - t) <= sess.win) {
+  const pad = view.querySelector(sess.hands ? `.pad[data-hand="${h}"]` : '.pad');
+  if (best && Math.abs(best.t - t) <= best.win) {
     best.d = (t - best.t) * 1000;
-    sess.last = best.d;
+    sess.last[h] = best.d;
     flash(pad, judgeDelta(best.d));
-  } else {
-    sess.extra++;
-    sess.last = null;
-    flash(pad, 'extra');
+    return;
   }
+  if (!inPlay(t)) return;                         // カウントインや問題の間のタップは無視
+  sess.extra[h]++;
+  sess.last[h] = null;
+  flash(pad, 'extra');
+}
+
+/**
+ * 時刻が，いずれかの問題の演奏区間（カウントインの後）に入っているか．
+ * @param {number} t 時刻（秒）
+ * @returns {boolean} 演奏区間なら true
+ */
+function inPlay(t) {
+  return sess.segs.some(sg => t >= sg.playStart - 0.18 && t <= sg.end);
 }
 
 /**
@@ -251,9 +340,38 @@ export function onTap(e) {
  */
 function flash(pad, cls) {
   if (!pad) return;
-  pad.className = 'pad ' + cls;
+  pad.classList.remove('perfect', 'good', 'miss', 'extra', 'flash');
+  pad.classList.add(cls);
   void pad.offsetWidth;
   pad.classList.add('flash');
+}
+
+/**
+ * 現在の問題の状態を表す文を作る．
+ * @param {object} sg 問題
+ * @param {number} b 問題の開始からの拍（負なら開始前）
+ * @returns {string} 'カウント 3' や '2 / 8 小節' など
+ */
+function phaseText(sg, b) {
+  if (b < 0) return sess.drill ? `次は ${sg.bpm} BPM` : '準備…';
+  if (b < COUNT_IN) return `カウント ${COUNT_IN - b}`;
+  return `${Math.floor((b - COUNT_IN) / 4) + 1} / ${sg.beats / 4} 小節`;
+}
+
+/**
+ * 問題が切り替わったときに，見出しと課題の案内を書き換える．
+ * @param {number} si 問題の番号
+ * @returns {void}
+ */
+function showSegment(si) {
+  sess.shownSeg = si;
+  const sg = sess.segs[si];
+  const title = view.querySelector('.rtitle');
+  if (title) title.textContent = playTitle(si);
+  const guide = view.querySelector('.rguide');
+  if (guide) guide.textContent = patternGuide(sg.pat);
+  const r = view.querySelector('.pad[data-hand="R"] small');
+  if (r) r.textContent = PATTERNS[sg.pat].short;
 }
 
 /**
@@ -262,20 +380,33 @@ function flash(pad, cls) {
  */
 function tick() {
   if (!sess) return;
-  const ac = getCtx();
-  const now = ac.currentTime;
+  const now = getCtx().currentTime;
   if (now >= sess.end) { finishSession(); return; }
-  const b = Math.floor((now - sess.t0) / sess.spb);
-  const dots = view.querySelectorAll('.beats i');
-  dots.forEach((d, i) => d.classList.toggle('on', b >= 0 && b % 4 === i));
+  const si = segmentAt(sess.segs, now);
+  if (si !== sess.shownSeg) showSegment(si);
+  const sg = sess.segs[si];
+  const b = Math.floor((now - sg.start) / sg.spb);
+  const showBeat = b >= 0 && (b < COUNT_IN || sess.clickAll);
+  view.querySelectorAll('.beats i').forEach((d, i) => d.classList.toggle('on', showBeat && b % 4 === i));
   const lab = view.querySelector('.phase');
-  if (lab) {
-    if (b < COUNT_IN) lab.textContent = b < 0 ? '準備…' : `カウント ${COUNT_IN - b}`;
-    else lab.textContent = `${Math.floor((b - COUNT_IN) / 4) + 1} / ${sess.beats / 4} 小節`;
+  if (lab) lab.textContent = phaseText(sg, b);
+  for (const h of ['L', 'R']) {
+    const last = view.querySelector(sess.hands ? `.pad[data-hand="${h}"] .last` : '.pad .last');
+    if (last && (sess.hands || h === 'R')) last.textContent = sess.last[h] == null ? '' : lagText(sess.last[h]);
   }
-  const last = view.querySelector('.last');
-  if (last) last.textContent = sess.last == null ? '' : lagText(sess.last);
   raf = requestAnimationFrame(tick);
+}
+
+/**
+ * 演奏中の見出しを作る．
+ * @param {number} si 問題の番号
+ * @returns {string} 見出し
+ */
+function playTitle(si) {
+  if (sess.calib) return 'キャリブレーション（クリックに合わせて4分でタップ）';
+  const sg = sess.segs[si];
+  const q = sess.drill ? `問題 ${si + 1}/${sess.segs.length}　` : '';
+  return `${q}${sess.hands ? '右手：' : ''}${PATTERNS[sg.pat].name}　${sg.bpm} BPM`;
 }
 
 /**
@@ -283,14 +414,20 @@ function tick() {
  * @returns {void}
  */
 function renderPlay() {
-  const title = sess.calib ? 'キャリブレーション（クリックに合わせて4分でタップ）' : `${PATTERNS[sess.pat].name}　${sess.bpm} BPM`;
+  const pads = sess.hands
+    ? `<div class="pads2">
+        <button class="pad" data-hand="L" aria-label="左手">左手<small>4分</small><span class="last"></span></button>
+        <button class="pad" data-hand="R" aria-label="右手">右手<small>${PATTERNS[sess.segs[0].pat].short}</small><span class="last"></span></button>
+      </div>`
+    : '<button class="pad" aria-label="タップ">TAP<span class="last"></span></button>';
   view.innerHTML = `
     <div class="qtop"><a class="quit" href="#/${sess.calib ? 'settings' : 'rhythm'}" data-act="rstop">✕ やめる</a>
-      <span class="muted">${esc(title)}</span></div>
+      <span class="muted rtitle">${esc(playTitle(0))}</span></div>
     <div class="beats"><i></i><i></i><i></i><i></i></div>
     <div class="phase">準備…</div>
-    <button class="pad" aria-label="タップ">TAP<span class="last"></span></button>
-    <p class="muted" style="text-align:center">${esc(patternGuide(sess.pat))}</p>`;
+    ${pads}
+    <p class="muted rguide" style="text-align:center">${esc(patternGuide(sess.segs[0].pat))}</p>`;
+  sess.shownSeg = 0;
 }
 
 /**
@@ -299,7 +436,7 @@ function renderPlay() {
  * @returns {string} 案内文
  */
 function patternGuide(pat) {
-  return {
+  const g = {
     q: 'クリックと同時にタップ',
     e8: '「1 と 2 と」の全部でタップ',
     off8: '「と」だけ（クリックとクリックの真ん中）でタップ',
@@ -307,22 +444,67 @@ function patternGuide(pat) {
     a16: '「1 e と a」の a だけでタップ',
     all16: '1拍に4回，均等にタップ'
   }[pat];
+  return sess && sess.hands ? `左手は拍の頭，右手は${g.replace('でタップ', '')}` : g;
 }
 
 /* ================= 結果 ================= */
 
 /**
- * セッションを集計する．
- * @param {object} s セッション
+ * 目標の集合を集計する．
+ * @param {object[]} targets 目標の配列（d が null なら未入力）
+ * @param {number} extra 余分なタップの数
  * @returns {{n:number, perfect:number, good:number, miss:number, extra:number, mean:number, sd:number, deltas:(number|null)[]}} 集計結果
  */
-export function summarize(s) {
-  const deltas = s.targets.map(t => t.d);
+function tally(targets, extra) {
+  const deltas = targets.map(t => t.d);
   const hit = deltas.filter(d => d !== null);
   const cnt = { perfect: 0, good: 0, miss: 0 };
   for (const d of deltas) cnt[d === null ? 'miss' : judgeDelta(d)]++;
   const { mean, sd } = meanSd(hit);
-  return { n: deltas.length, ...cnt, extra: s.extra, mean, sd, deltas };
+  return { n: deltas.length, ...cnt, extra, mean, sd, deltas };
+}
+
+/**
+ * セッションを集計する（全体，手ごと，問題ごと）．
+ * @param {object} s セッション
+ * @returns {object} tally() の結果に，hands（手ごと）と segs（問題ごと）を加えたもの
+ */
+export function summarize(s) {
+  const all = tally(s.targets, s.extra.L + s.extra.R);
+  all.hands = {
+    L: tally(s.targets.filter(t => t.hand === 'L'), s.extra.L),
+    R: tally(s.targets.filter(t => t.hand === 'R'), s.extra.R)
+  };
+  all.segs = s.segs.map((sg, i) => ({ bpm: sg.bpm, pat: sg.pat, ...tally(s.targets.filter(t => t.seg === i), 0) }));
+  return all;
+}
+
+/**
+ * 集計結果を保存用の小さなオブジェクトにする．
+ * @param {object} r tally() の結果
+ * @returns {{n:number, perfect:number, good:number, miss:number, mean:number, sd:number}} 保存用の集計
+ */
+function compact(r) {
+  const round1 = v => Math.round(v * 10) / 10;
+  return { n: r.n, perfect: r.perfect, good: r.good, miss: r.miss, mean: round1(r.mean), sd: round1(r.sd) };
+}
+
+/**
+ * セッションの記録（保存する形）を作る．
+ * @param {object} s セッション
+ * @param {object} r summarize() の結果
+ * @returns {object} リズムの記録
+ */
+function makeRecord(s, r) {
+  const bpms = s.segs.map(sg => sg.bpm);
+  const rec = { bpm: Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length), pattern: s.pat, ...compact(r), extra: r.extra };
+  if (s.hands) rec.hands = { L: { ...compact(r.hands.L), extra: r.hands.L.extra }, R: { ...compact(r.hands.R), extra: r.hands.R.extra } };
+  if (s.drill) {
+    Object.assign(rec, { drill: true, bpmMin: s.opts.bpmMin, bpmMax: s.opts.bpmMax });
+    rec.segs = r.segs.map(sg => ({ bpm: sg.bpm, pat: sg.pat, ...compact(sg) }));
+  }
+  if (!s.clickAll) rec.click = 'countin';
+  return rec;
 }
 
 /**
@@ -334,31 +516,105 @@ function finishSession() {
   stopRhythm();
   const r = summarize(s);
   if (s.calib) { renderCalibResult(r); return; }
-  const rec = {
-    bpm: s.bpm, pattern: s.pat, n: r.n, perfect: r.perfect, good: r.good, miss: r.miss,
-    extra: r.extra, mean: Math.round(r.mean * 10) / 10, sd: Math.round(r.sd * 10) / 10
-  };
+  const rec = makeRecord(s, r);
   pushRhythm(rec);
   addDay(r.n, r.perfect + r.good);
   pushRound({ mode: 'rhythm', n: r.n, c: r.perfect + r.good, ms: 0 });
-  renderRhythmResult(r, s);
+  renderRhythmResult(r, s, rec);
+}
+
+/**
+ * 平均ズレの傾向を文にする．
+ * @param {object} r tally() の結果
+ * @returns {string} 傾向の文
+ */
+function tendencyText(r) {
+  if (hitCount(r) < 2) return '判定できるタップが少なすぎます';
+  if (Math.abs(r.mean) < 8) return 'ほぼジャスト';
+  return r.mean > 0 ? '全体にもたり気味（遅い）' : '全体に走り気味（早い）';
+}
+
+/**
+ * 判定できたタップの数（未入力を除く）．
+ * @param {object} r tally() の結果
+ * @returns {number} タップ数
+ */
+function hitCount(r) {
+  return r.deltas.filter(d => d !== null).length;
+}
+
+/**
+ * 手ごとの結果の表を作る．
+ * @param {object} r summarize() の結果
+ * @returns {string} HTML 文字列
+ */
+function handsTable(r) {
+  const row = h => {
+    const x = r.hands[h];
+    const lag = hitCount(x) ? lagText(x.mean) : '—';
+    return `<tr><td>${HAND_NAME[h]}</td><td>${esc(lag)}</td><td>${hitCount(x) ? Math.round(x.sd) + 'ms' : '—'}</td><td>${Math.round((x.perfect + x.good) / x.n * 100)}%</td><td>${x.extra}</td></tr>`;
+  };
+  const L = r.hands.L, R = r.hands.R;
+  let note = '';
+  if (hitCount(L) >= 2 && hitCount(R) >= 2) {
+    const diff = Math.round(R.mean - L.mean);
+    note = Math.abs(diff) < 8 ? '左右の手のタイミングはそろっている．'
+      : `右手は左手より ${Math.abs(diff)}ms ${diff > 0 ? '遅い' : '早い'}傾向がある．`;
+  }
+  return `<h2>手ごとの結果</h2><div class="card">
+    <table class="tbl"><thead><tr><th>手</th><th>平均ズレ</th><th>ばらつき</th><th>P+G</th><th>余分</th></tr></thead>
+    <tbody>${row('L')}${row('R')}</tbody></table>${note ? `<div class="legend">${note}</div>` : ''}</div>`;
+}
+
+/**
+ * ドリルの問題ごとの結果の表を作る．
+ * @param {object} r summarize() の結果
+ * @param {boolean} hands 両手なら true（課題の列見出しを「右手」にする）
+ * @returns {string} HTML 文字列
+ */
+function drillTable(r, hands) {
+  const rows = r.segs.map((sg, i) => `<tr><td>${i + 1}</td><td>${sg.bpm}</td><td>${esc(PATTERNS[sg.pat].short)}</td>
+    <td style="color:${(sg.perfect + sg.good) / sg.n >= 0.8 ? 'var(--ok)' : 'var(--text)'}">${Math.round((sg.perfect + sg.good) / sg.n * 100)}%</td>
+    <td>${hitCount(sg) ? esc(lagText(sg.mean)) : '—'}</td></tr>`).join('');
+  const rate = sg => (sg.perfect + sg.good) / sg.n;
+  const sorted = r.segs.slice().sort((a, b) => rate(a) - rate(b));
+  const worst = sorted[0];
+  const note = rate(worst) < rate(sorted[sorted.length - 1])
+    ? `いちばん苦手だった問題：${worst.bpm} BPM・${esc(PATTERNS[worst.pat].short)}` : 'どの問題も同じ出来だった．';
+  return `<h2>問題ごとの結果</h2><div class="card">
+    <table class="tbl"><thead><tr><th>#</th><th>BPM</th><th>${hands ? '右手' : '課題'}</th><th>P+G</th><th>平均ズレ</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <div class="legend">${note}</div></div>`;
+}
+
+/**
+ * 1打ごとのズレのグラフ（両手なら手ごとに2つ）を作る．
+ * @param {object} r summarize() の結果
+ * @param {boolean} hands 両手なら true
+ * @returns {string} HTML 文字列
+ */
+function deltaCharts(r, hands) {
+  const legend = '<div class="legend">中央線＝ジャスト，上＝もたり（遅い），下＝走り（早い）．× は未入力</div>';
+  if (!hands) return `<h2>1打ごとのズレ</h2><div class="card">${deltaChart(r.deltas)}${legend}</div>`;
+  return `<h2>1打ごとのズレ</h2><div class="card">
+    <div class="muted">左手（4分）</div>${deltaChart(r.hands.L.deltas)}
+    <div class="muted">右手</div>${deltaChart(r.hands.R.deltas)}${legend}</div>`;
 }
 
 /**
  * タップ練習の結果画面を描画する．
  * @param {object} r summarize() の結果
  * @param {object} s セッション
+ * @param {object} rec 保存した記録
  * @returns {void}
  */
-function renderRhythmResult(r, s) {
-  const hitN = r.n - r.deltas.filter(d => d === null).length;
-  const tendency = hitN < 2 ? '判定できるタップが少なすぎます'
-    : Math.abs(r.mean) < 8 ? 'ほぼジャスト' : r.mean > 0 ? '全体にもたり気味（遅い）' : '全体に走り気味（早い）';
+function renderRhythmResult(r, s, rec) {
+  const hitN = hitCount(r);
   view.innerHTML = `
   <div class="card" style="text-align:center">
-    <div class="muted">${esc(PATTERNS[s.pat].name)}　${s.bpm} BPM の結果</div>
+    <div class="muted">${esc(sessionLabel(rec))} の結果${s.clickAll ? '' : '（クリックはカウントインだけ）'}</div>
     <div class="big">${hitN ? lagText(r.mean) : '—'}</div>
-    <div class="muted">平均ズレ（${esc(tendency)}）</div>
+    <div class="muted">平均ズレ（${esc(tendencyText(r))}）</div>
   </div>
   <div class="stats3">
     <div class="stat"><b>${hitN ? Math.round(r.sd) + 'ms' : '—'}</b><small>ばらつき（標準偏差）</small></div>
@@ -370,9 +626,9 @@ function renderRhythmResult(r, s) {
     <div><b class="gd">${r.good}</b><small>Good<br>±${GOOD_MS}ms</small></div>
     <div><b class="ms">${r.miss}</b><small>Miss<br>それ以外・未入力</small></div>
   </div>
-  <h2>1打ごとのズレ</h2>
-  <div class="card">${deltaChart(r.deltas)}
-    <div class="legend">中央線＝ジャスト，上＝もたり（遅い），下＝走り（早い）．× は未入力</div></div>
+  ${s.hands ? handsTable(r) : ''}
+  ${s.drill ? drillTable(r, s.hands) : ''}
+  ${deltaCharts(r, s.hands)}
   <div class="stack"><button class="btn" data-act="rstart">もう一回</button>
     <button class="btn sub" data-act="rsetup">設定を変える</button></div>`;
 }

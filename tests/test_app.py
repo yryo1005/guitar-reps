@@ -511,3 +511,79 @@ def test_route_on_string(page):
     page.wait_for_selector(".explain")
     assert page.locator("svg.fb .mk.route.start").count() == 1
     shot(page, "72_route_on_string")
+
+
+def test_rhythm_plan(page):
+    """ドリルの進行表: 問題数・BPM の範囲・両手の目標・課題のランダム・カウントインだけのクリック."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const p = await import('./js/rhythm_plan.js');
+            let x = 0.123;
+            const rnd = () => (x = (x * 9301 + 0.49297) % 1);
+            const o = {t0: 1, hands: true, tempo: 'drill', bpmMin: 70, bpmMax: 130, drillN: 8,
+                       pattern: 'off8', rRandom: true, rClick: 'countin'};
+            const plan = p.buildPlan(o, rnd);
+            const fixed = p.buildPlan({t0: 0, hands: false, tempo: 'fixed', bpm: 120, bars: 4, pattern: 'e8', rClick: 'always'});
+            return {
+                bpms: plan.segs.map(s => s.bpm), pats: plan.segs.map(s => s.pat),
+                gaps: plan.segs.slice(1).map((s, i) => +(s.start - plan.segs[i].end).toFixed(3)),
+                left: plan.segs.map((s, i) => plan.targets.filter(t => t.seg === i && t.hand === 'L').length),
+                clicks: plan.clicks.length, sorted: plan.targets.every((t, i, a) => !i || a[i - 1].t <= t.t),
+                fixed: [fixed.segs.length, fixed.targets.length, fixed.clicks.length, fixed.targets.every(t => t.hand === 'R')],
+            };
+        }"""
+    )
+    assert len(res["bpms"]) == 8 and all(70 <= b <= 130 for b in res["bpms"])
+    assert len(set(res["bpms"])) > 1
+    assert "q" not in res["pats"] and all(a != b for a, b in zip(res["pats"], res["pats"][1:]))
+    assert res["gaps"] == [1.2] * 7
+    assert res["left"] == [8] * 8
+    assert res["clicks"] == 8 * 4 and res["sorted"]
+    assert res["fixed"] == [1, 32, 20, True]
+
+
+def test_rhythm_hands_drill(page):
+    """両手・ドリル（BPM 範囲 190〜200, 4問, クリックはカウントインだけ）を行い, 手ごと・問題ごとの結果が保存される."""
+    goto(page)
+    set_settings(page, pattern="off8", rClick="countin")
+    goto(page, "rhythm")
+    page.click('[data-act="rset"][data-k="rHands"][data-v="true"]')
+    page.click('[data-act="rset"][data-k="rTempo"][data-v="drill"]')
+    page.click('[data-act="rset"][data-k="drillN"][data-v="4"]')
+    for _ in range(20):
+        page.click('[data-act="bpm"][data-k="bpmMin"][data-v="5"]')
+    st = stored(page)["settings"]
+    assert st["bpmMin"] == 160 and st["bpmMax"] == 160, st   # 最低を上げると最高も追従する
+    set_settings(page, bpmMin=190, bpmMax=200)
+    goto(page, "rhythm")
+    assert page.locator('[data-bpm="bpmMin"]').text_content() == "190"
+    shot(page, "34_rhythm_drill_setup", full=True)
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector(".pads2 .pad")
+    assert page.locator(".pad[data-hand]").count() == 2
+    shot(page, "35_rhythm_hands_play")
+    # 左手は +10ms, 右手は +40ms で全目標を叩く
+    page.evaluate(
+        """async () => {
+            const r = await import('./js/rhythm.js');
+            const a = await import('./js/audio.js');
+            const s = r.currentSession();
+            const ts = a.getCtx().getOutputTimestamp();
+            const perf = t => ts.performanceTime + (t - ts.contextTime) * 1000;
+            s.targets.forEach(tg => r.onTap({timeStamp: perf(tg.t) + (tg.hand === 'L' ? 10 : 40)}, tg.hand));
+        }"""
+    )
+    page.wait_for_selector("text=問題ごとの結果", timeout=40000)
+    assert page.locator("text=手ごとの結果").count() == 1
+    assert page.locator("svg.dchart").count() == 2
+    shot(page, "36_rhythm_hands_result", full=True)
+    r = stored(page)["rhythm"][-1]
+    assert r["drill"] and r["bpmMin"] == 190 and r["bpmMax"] == 200 and r["click"] == "countin"
+    assert len(r["segs"]) == 4 and all(190 <= sg["bpm"] <= 200 for sg in r["segs"])
+    assert r["hands"]["L"]["n"] == 32 and r["hands"]["L"]["perfect"] == 32 and abs(r["hands"]["L"]["mean"] - 10) < 1
+    assert r["hands"]["R"]["n"] == 32 and r["hands"]["R"]["good"] == 32 and abs(r["hands"]["R"]["mean"] - 40) < 1
+    goto(page)
+    assert "両手" in page.locator('a[href="#/rhythm"]').text_content()
+    goto(page, "progress")
+    assert page.locator("svg.tchart").count() == 1

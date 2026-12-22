@@ -28,7 +28,7 @@ function quizCard(m) {
 function rhythmCard() {
   const last = state.rhythm[state.rhythm.length - 1];
   const right = last
-    ? `<b>${Math.round(last.mean)}ms</b>${esc(PATTERNS[last.pattern] ? PATTERNS[last.pattern].short : '')} ${last.bpm}`
+    ? `<b>${Math.round(last.mean)}ms</b>${last.hands ? '両手 ' : ''}${esc(PATTERNS[last.pattern] ? PATTERNS[last.pattern].short : 'ランダム')} ${last.drill ? `${last.bpmMin}〜${last.bpmMax}` : last.bpm}`
     : '<b>—</b>未実施';
   return `<a class="card mode" href="#/rhythm">
     <div class="ic">${RHYTHM_INFO.ic}</div>

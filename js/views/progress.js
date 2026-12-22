@@ -8,7 +8,7 @@ import { QUIZ_MODE_IDS } from '../store.js';
 import { fretboard } from '../fretboard.js';
 import { positions } from '../modes/fret.js';
 import { modeName } from '../modes/index.js';
-import { PATTERNS, lagText } from '../rhythm.js';
+import { lagText, sessionLabel } from '../rhythm.js';
 import { esc, pct, accColor, sumTable, streak, noteShort, noteName, fretLabel, seg, bars } from '../ui.js';
 
 /** 画面内の切り替え状態（日数，度数の集計元，コードの集計元）． */
@@ -152,7 +152,7 @@ function rhythmTrend() {
   const ss = state.rhythm.slice(-20);
   if (!ss.length) return '<h2>リズムのズレ推移</h2><div class="card muted">まだ記録がない．リズム練習をすると表示される．</div>';
   return `<h2>リズムのズレ推移</h2><div class="card">${trendSvg(ss)}
-    <div class="legend">点＝平均ズレ，縦線＝ばらつき（±標準偏差）．上＝もたり，下＝走り．点の下の数字は BPM</div>
+    <div class="legend">点＝平均ズレ，縦線＝ばらつき（±標準偏差）．上＝もたり，下＝走り．点の下の数字は BPM（可変＝テンポが変わるドリル）</div>
     ${bpmTable()}</div>`;
 }
 
@@ -174,22 +174,30 @@ function trendSvg(ss) {
   }
   ss.forEach((s, i) => {
     const x = left + step * (i + 0.5);
-    const tip = `${s.date}　${PATTERNS[s.pattern] ? PATTERNS[s.pattern].name : s.pattern}　${s.bpm}BPM\n平均 ${lagText(s.mean)}・ばらつき ${Math.round(s.sd)}ms\nPerfect ${s.perfect} / Good ${s.good} / Miss ${s.miss}`;
+    const tip = `${s.date}　${sessionLabel(s)}\n平均 ${lagText(s.mean)}・ばらつき ${Math.round(s.sd)}ms\nPerfect ${s.perfect} / Good ${s.good} / Miss ${s.miss}`;
     g += `<line class="whisk" x1="${x}" x2="${x}" y1="${y(s.mean + s.sd)}" y2="${y(s.mean - s.sd)}"/>`;
     g += `<circle class="pt" cx="${x}" cy="${y(s.mean)}" r="4.5"/>`;
-    g += `<text class="ax" x="${x}" y="${H - bot + 14}" text-anchor="middle">${s.bpm}</text>`;
+    g += `<text class="ax" x="${x}" y="${H - bot + 14}" text-anchor="middle">${s.drill ? '可変' : s.bpm}</text>`;
     g += `<rect class="hov" x="${x - step / 2}" y="0" width="${step}" height="${H}"><title>${esc(tip)}</title></rect>`;
   });
   return g + '</svg>';
 }
 
 /**
- * BPM帯（10刻み）ごとの集計表を作る．
+ * BPM帯の集計に使う単位を列挙する．ドリルの記録は問題ごとに分け，それぞれの BPM で数える．
+ * @returns {{bpm:number, n:number, mean:number, sd:number, perfect:number, good:number}[]} 集計単位の配列
+ */
+function bpmUnits() {
+  return state.rhythm.flatMap(r => (Array.isArray(r.segs) ? r.segs : [r]));
+}
+
+/**
+ * BPM帯（10刻み）ごとの集計表を作る（回数はドリルの問題を1回と数える）．
  * @returns {string} HTML 文字列
  */
 function bpmTable() {
   const groups = {};
-  for (const s of state.rhythm) {
+  for (const s of bpmUnits()) {
     const b = Math.floor(s.bpm / 10) * 10;
     (groups[b] = groups[b] || []).push(s);
   }

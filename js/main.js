@@ -22,6 +22,8 @@ const view = document.getElementById('view');
 
 /** ナビに表示しないルート → 強調するナビ項目． */
 const NAV_OF = { calibrate: 'settings' };
+/** リズム練習でタップとして扱うキー → 手（F が左手，J・スペース・Enter が右手）． */
+const TAP_KEYS = { KeyF: 'L', KeyJ: 'R', Space: 'R', Enter: 'R' };
 
 /**
  * 現在のハッシュからルート名を取り出す．
@@ -90,14 +92,16 @@ function onNavClick(e) {
 
 view.addEventListener('click', onViewClick);
 view.addEventListener('pointerdown', e => {
-  if (!e.target.closest('.pad')) return;
+  const pad = e.target.closest('.pad');
+  if (!pad) return;
   e.preventDefault();
-  onTap(e);
+  onTap(e, pad.dataset.hand || 'R');
 });
 document.addEventListener('keydown', e => {
-  if (!isRunning() || e.repeat || (e.code !== 'Space' && e.code !== 'Enter')) return;
+  const hand = TAP_KEYS[e.code];
+  if (!isRunning() || e.repeat || !hand) return;
   e.preventDefault();
-  onTap(e);
+  onTap(e, hand);
 });
 document.getElementById('nav').addEventListener('click', onNavClick);
 document.getElementById('importFile').addEventListener('change', e => {
