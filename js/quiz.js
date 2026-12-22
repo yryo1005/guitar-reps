@@ -91,6 +91,19 @@ function answer(val) {
 }
 
 /**
+ * 1問の中で何度もタップするモード（スケールなど）の途中の入力を処理する．
+ * モードの step() が true を返したら，その問題を判定する．
+ * @param {{s:number, f:number}} pos タップした位置
+ * @returns {void}
+ */
+function stepAnswer(pos) {
+  if (!quiz || quiz.fb) return;
+  const done = quiz.def.step(quiz.q, pos);
+  if (done) answer(pos);
+  else render();
+}
+
+/**
  * 待ち時間を待たずに次の問題へ進む．
  * @returns {void}
  */
@@ -121,7 +134,12 @@ function finish() {
 export function handleClick(e) {
   if (!quiz) return false;
   const hit = e.target.closest('.hit');
-  if (hit) { answer({ s: +hit.dataset.s, f: +hit.dataset.f }); return true; }
+  if (hit) {
+    const pos = { s: +hit.dataset.s, f: +hit.dataset.f };
+    if (quiz.def.step) stepAnswer(pos);
+    else answer(pos);
+    return true;
+  }
   const btn = e.target.closest('.ans');
   if (btn && !btn.disabled) {
     if (quiz.def.multi) toggleSel(+btn.dataset.v);

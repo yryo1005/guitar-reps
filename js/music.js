@@ -48,6 +48,12 @@ export const CHORD_TYPES = {
 /** コードフォームを持つ（コード名当て・フォーム内の度数で使う）コードの種類． */
 export const FORM_TYPES = ['maj', 'm', '7', 'M7', 'm7', 'm7b5'];
 
+/** スケール（ルートからの半音数，1オクターブ7音）． */
+export const SCALES = {
+  major: { name: 'メジャー・スケール', short: 'メジャー', steps: [0, 2, 4, 5, 7, 9, 11] },
+  minor: { name: 'ナチュラル・マイナー・スケール', short: 'マイナー', steps: [0, 2, 3, 5, 7, 8, 10] }
+};
+
 /** 各型のルート弦． */
 export const FORM_ROOT_STRING = { E: 6, A: 5, D: 4 };
 

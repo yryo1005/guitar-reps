@@ -46,7 +46,8 @@ export function renderSettings(el) {
     <div class="set"><label>回答後の解説</label>${seg('set', 'explain', [[true, 'ON'], [false, 'OFF']], s.explain)}</div>
     <div class="set"><label>コードの種類</label>${seg('set', 'chordTypes', Object.entries(CHORD_SETS).map(([k, c]) => [k, c.name]), s.chordTypes)}</div>
     <div class="set"><label>コードのヒント</label>${seg('set', 'chordHint', [[true, '表示'], [false, 'なし']], s.chordHint)}</div>
-    <p class="muted" style="margin:6px 0 0">「はじめて」は 0〜5F・幹音のみ・目印C・距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみを使ったラウンドは，履歴に 🔰 が付く．</p>
+    <div class="set"><label>スケールの音名</label>${seg('set', 'scaleNames', [[true, '表示'], [false, 'なし']], s.scaleNames)}</div>
+    <p class="muted" style="margin:6px 0 0">「はじめて」は 0〜5F・幹音のみ・目印C・距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり，スケールは弾く音名を表示．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみを使ったラウンドは，履歴に 🔰 が付く．</p>
   </div>
   <h2>出題範囲</h2>
   <div class="card">
@@ -153,7 +154,7 @@ function applySetting(k, v) {
 }
 
 /** ON/OFF（真偽値）として保存する設定． */
-const BOOL_KEYS = ['smart', 'sound', 'naturalOnly', 'openLabels', 'explain', 'stepGuide', 'chordHint'];
+const BOOL_KEYS = ['smart', 'sound', 'naturalOnly', 'openLabels', 'explain', 'stepGuide', 'chordHint', 'scaleNames'];
 
 /**
  * 出題する弦の ON/OFF を切り替える（最低1本は残す）．

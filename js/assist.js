@@ -19,9 +19,9 @@ export const LANDMARKS = {
 
 /** 初心者サポートのプリセット（設定に上書きする値）． */
 export const PRESETS = {
-  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true, chordTypes: 'basic', chordHint: true } },
-  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'seventh', chordHint: false } },
-  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'all', chordHint: false } }
+  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true, chordTypes: 'basic', chordHint: true, scaleNames: true } },
+  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'seventh', chordHint: false, scaleNames: false } },
+  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'all', chordHint: false, scaleNames: false } }
 };
 
 /**

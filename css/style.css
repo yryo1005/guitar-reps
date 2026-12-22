@@ -266,3 +266,10 @@ svg.score .nt.miss .hd.open { fill: none; stroke: var(--ng); }
 svg.score .cur { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
 .pad.short { height: 26vh; min-height: 150px; }
 .legend .pf, .legend .gd, .legend .ms { font-size: 12px; }
+
+/* スケール：弾く音名の列 */
+.scalerow { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 8px 0 2px; }
+.scalerow span { min-width: 30px; padding: 4px 4px; text-align: center; border-radius: 8px; background: var(--card); color: var(--sub); font-weight: 700; font-size: 14px; }
+.scalerow span.done { color: var(--ok); }
+.scalerow span.next { background: var(--accent); color: #111; }
+.scalesteps { text-align: center; font-size: 12px; }

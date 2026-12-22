@@ -5,16 +5,18 @@
 import { note, find } from './fret.js';
 import { interval, intervalFind, ear } from './interval.js';
 import { chord, chordTones, chordDegree } from './chord.js';
+import { scale } from './scale.js';
 
 /** 出題形式（1問ずつ答える）のモード． */
 export const MODES = {};
-for (const m of [note, find, interval, intervalFind, ear, chord, chordTones, chordDegree]) MODES[m.id] = m;
+for (const m of [note, find, interval, intervalFind, ear, chord, chordTones, chordDegree, scale]) MODES[m.id] = m;
 
 /** ホーム画面のカテゴリ．rhythm は出題エンジンではなく専用画面で動く． */
 export const CATEGORIES = [
   { id: 'fret', name: '指板', modes: ['note', 'find'] },
   { id: 'interval', name: '度数', modes: ['interval', 'interval-find', 'ear'] },
   { id: 'chord', name: 'コード', modes: ['chord', 'chord-tones', 'chord-degree'] },
+  { id: 'scale', name: 'スケール', modes: ['scale'] },
   { id: 'rhythm', name: 'リズム', modes: ['rhythm'] }
 ];
 

@@ -28,7 +28,8 @@ Guitar Reps は，ギターの指板の音名，度数，コード，リズム�
 │   │   ├── index.js         # モード一覧とホームのカテゴリ
 │   │   ├── fret.js          # 指板：音名当て，位置探し
 │   │   ├── interval.js      # 度数：度数当て，度数位置探し，耳で度数
-│   │   └── chord.js         # コード：コード名当て，構成音当て，フォーム内の度数
+│   │   ├── chord.js         # コード：コード名当て，構成音当て，フォーム内の度数
+│   │   └── scale.js         # スケール：ルートの位置からスケールを順番にタップ
 │   └── views/
 │       ├── home.js          # ホーム画面
 │       ├── progress.js      # 進捗画面
@@ -60,6 +61,7 @@ graph TD
   modes --> fret[modes/fret.js]
   modes --> interval[modes/interval.js]
   modes --> chord[modes/chord.js]
+  modes --> scale[modes/scale.js]
   fret & interval & chord --> music[music.js<br>音楽理論]
   fret & interval & chord --> pick[pick.js<br>重み付き出題]
   fret & interval & chord --> audio[audio.js<br>音の合成]
@@ -100,6 +102,7 @@ graph TD
 | `#/note`，`#/find` | 指板：音名当て，位置探し |
 | `#/interval`，`#/interval-find`，`#/ear` | 度数：度数当て，度数位置探し，耳で度数 |
 | `#/chord`，`#/chord-tones`，`#/chord-degree` | コード：コード名当て，構成音当て，フォーム内の度数 |
+| `#/scale` | スケール |
 | `#/rhythm` | リズム練習 |
 | `#/calibrate` | 遅延キャリブレーション |
 | `#/progress` | 進捗 |
@@ -115,7 +118,7 @@ GitHub Pages では `yryo1005.github.io` 配下の他リポジトリとオリジ
 
 | 項目 | 内容 |
 | :---: | :--- |
-| `settings` | フレット範囲，弦，表記，音の ON/OFF，問題数，苦手優先，構成音の答え方，BPM，リズムの課題，小節数，遅延補正，リズムの叩く手（`rHands`），テンポの方式（`rTempo`），ドリルの BPM の範囲（`bpmMin`，`bpmMax`）と問題数（`drillN`），課題のランダム化（`rRandom`），クリックの鳴らし方（`rClick`），リズム譜の難しさ（`rLevel`），初心者サポート（`naturalOnly`，`landmark`，`openLabels`，`explain`，`stepGuide`，`chordTypes`，`chordHint`） |
+| `settings` | フレット範囲，弦，表記，音の ON/OFF，問題数，苦手優先，構成音の答え方，BPM，リズムの課題，小節数，遅延補正，リズムの叩く手（`rHands`），テンポの方式（`rTempo`），ドリルの BPM の範囲（`bpmMin`，`bpmMax`）と問題数（`drillN`），課題のランダム化（`rRandom`），クリックの鳴らし方（`rClick`），リズム譜の難しさ（`rLevel`），初心者サポート（`naturalOnly`，`landmark`，`openLabels`，`explain`，`stepGuide`，`chordTypes`，`chordHint`，`scaleNames`） |
 | `stats[モードID][項目キー]` | 項目ごとの回答数 `a`，正解数 `c`，合計回答時間 `t`（ms） |
 | `days[YYYY-MM-DD]` | 日ごとのレップ数 `a` と正解数 `c`（リズムは Perfect と Good を正解に数える） |
 | `rounds` | ラウンドの履歴（直近300件）．初心者サポートを使ったラウンドは `assist` に内容（例：`幹音のみ・目印C`）を持つ |
@@ -153,7 +156,16 @@ w = 0.4 + 5 \left( 1 - \frac{c + 1}{a + 2} \right) + \min \left( \frac{\bar{t}}{
 コードのモード（コード名当て，構成音当て，フォーム内の度数）では，設定「コードの種類」により出題するコードを「メジャー・マイナー」（maj，m），「セブンスまで」（maj，m，7，M7，m7），「すべて」から選ぶ（`allowedChordTypes()`）．この絞り込みは出題，コード名の選択肢，フォーム内の度数の回答ボタンに適用する．設定「コードのヒント」が ON のときは，回答前にフォームのルートの位置へ R を表示し，構成音当てとフォーム内の度数ではコードの作り方（度数とルートからの半音数，`chordFormula()`）を示す．構成音を度数で答える問題では，答えそのものとなる度数は示さず半音数だけを示す．回答後の解説では，コードの構成音を度数に合った文字（例：Cm の短3度は E♭）で示す（`spellTone()`，`chordTonesText()`）．
 サポートを使った回答も通常どおり統計に記録し，ラウンド履歴と結果画面に 🔰 の印を付けて区別する．
 
-## 7. リズムの判定
+## 7. スケール
+
+スケールモードは，ルートの位置（弦とフレット）とスケールの種類（メジャー，ナチュラル・マイナー）を指定し，ルートから1オクターブ上行し，続けて下行してルートに戻るまでの15音を順番にタップさせる．
+運指は `scalePattern()` が作る．ルートのフレットを $f$ とすると，ポジションを $f-1$ から $f+3$ フレットとし，次の音を今の弦から高音側の弦へ順に探して，ポジションに収まる最初の位置に置く．収まる位置が無い場合は，ポジションを上下に1フレット広げて探す．
+ルートを置く弦は6・5・4・3弦とし，運指全体が設定のフレット範囲に収まるルートの位置だけを候補とする．候補が無い場合は 0〜12F の範囲で出題する．同じスケールでもルートの弦とフレットを変えることで，異なるポジションの問題になる．
+苦手優先の単位はスケールの種類とルートの弦の組である．タップは同じ高さの音であれば別の弦の位置でも受け付け，違う音をタップするとミスとして数えて次の音は進めない．15音を弾き終えた時点で，ミスが無ければ正解とする．
+1問の中で何度もタップする形に対応するため，出題エンジンはモードが `step()` を持つ場合に，タップごとに `step()` を呼び，`true` が返った時点で `judge()` による判定を行う．
+初心者サポートの「スケールの音名」が ON のときは，弾く音名の列と全音・半音の並びを表示し，弾き終えた音と次の音を色分けする．
+
+## 8. リズムの判定
 
 クリック音は `AudioContext` の時刻で予約する．
 タップの時刻は `AudioContext.getOutputTimestamp()` を用いて，イベントの発生時刻をスピーカーから聞こえている音の `AudioContext` 時刻に換算し，さらに設定の遅延補正を差し引く．
@@ -170,7 +182,7 @@ w = 0.4 + 5 \left( 1 - \frac{c + 1}{a + 2} \right) + \min \left( \frac{\bar{t}}{
 演奏中は1段1小節で2小節ずつ表示し，2段目の最後の拍に入ると次の2小節へめくる．現在の位置を縦線で示し，音符はタップの判定に応じて，叩かずに過ぎた音符は Miss として色付けする．結果画面には色付けした譜面全体を表示する．
 キャリブレーションでは，100 BPM の4分音符に合わせた16回のタップのズレの中央値を遅延補正として保存する．
 
-## 8. ローカルでの動作確認
+## 9. ローカルでの動作確認
 
 ES Modules を使用しているため，`file://` で `index.html` を直接開くと動作しない．
 リポジトリ直下でローカルサーバーを起動し，ブラウザで開く．
@@ -183,7 +195,7 @@ python3 -m http.server 8000
 スマホ実機で確認する場合は，PC と同じネットワークで `http://<PCのIPアドレス>:8000/` を開く．
 ただし Service Worker は `localhost` または HTTPS でしか動作しないため，実機での PWA の確認は GitHub Pages で公開した後に行う．
 
-## 9. E2E テスト
+## 10. E2E テスト
 
 E2E テストは Playwright（ヘッドレス Chromium）と pytest で実装している．
 テストはローカルサーバーを自動で起動し，390×844 の画面で全モード，ラウンドの結果，初心者サポート，リズム判定，キャリブレーション，設定，書き出し・読み込み・リセット，旧データの移行，PWA のファイルを検証する．
@@ -197,7 +209,7 @@ uv pip install --python .venv_e2e/bin/python -r requirements_e2e.txt
 .venv_e2e/bin/python -m pytest tests -q
 ```
 
-## 10. GitHub Pages での公開
+## 11. GitHub Pages での公開
 
 1. 変更を `main` ブランチに push する．
 2. GitHub のリポジトリで Settings → Pages を開き，Source を「Deploy from a branch」，Branch を `main` / `/ (root)` にして保存する．
@@ -208,7 +220,7 @@ uv pip install --python .venv_e2e/bin/python -r requirements_e2e.txt
 Service Worker はネットワーク優先で動作するため，push した更新は次回の読み込みで反映される．
 キャッシュの内容を明示的に作り直したい場合は，`sw.js` の `CACHE` の名前を変更する．
 
-## 11. Git 管理上の注意
+## 12. Git 管理上の注意
 
 `.venv_*/`，`outputs/`，`tokens.json` は `.gitignore` で除外している．
 `.ai/` 配下はサブモジュールであり，GitHub Pages の配信には影響しない．

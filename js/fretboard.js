@@ -21,10 +21,13 @@ const PAD_L_LABELS = 24;
  * @param {number[]} [opts.tapStrings] タップできる弦（省略時は設定の弦）
  * @param {number[]} [opts.muted] ミュート（×）表示する弦
  * @param {boolean} [opts.allStrings] 設定で除外した弦も暗くしないなら true
+ * @param {number} [opts.min] 表示する最小フレット（省略時は設定の範囲）
+ * @param {number} [opts.max] 表示する最大フレット（省略時は設定の範囲）
  * @returns {string} SVG の文字列
  */
 export function fretboard(opts = {}) {
-  const min = S().min, max = S().max;
+  const min = opts.min != null ? opts.min : S().min;
+  const max = opts.max != null ? opts.max : S().max;
   const pl = S().openLabels ? PAD_L_LABELS : PAD_L;
   const frets = [];
   for (let f = min; f <= max; f++) frets.push(f);
