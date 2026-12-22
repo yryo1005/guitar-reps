@@ -5,7 +5,7 @@ import { MODES, CATEGORIES, RHYTHM_INFO } from '../modes/index.js';
 import { S, state, today } from '../store.js';
 import { PATTERNS, lagText } from '../rhythm.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
-import { assistLabel, currentPreset, PRESETS } from '../assist.js';
+import { assistLabel, currentPreset, PRESETS, chordAssistLabel } from '../assist.js';
 
 /**
  * 出題形式モードのカードを作る．
@@ -42,7 +42,7 @@ function rhythmCard() {
  * @returns {string} HTML 文字列
  */
 function assistBanner() {
-  const label = assistLabel();
+  const label = [assistLabel(), chordAssistLabel() && 'コード：' + chordAssistLabel()].filter(Boolean).join('／');
   const pre = currentPreset();
   if (!label) {
     return `<a class="assist-bar off" href="#/settings">🔰 はじめての人は「初心者サポート」を ON にできます <span>設定 ›</span></a>`;

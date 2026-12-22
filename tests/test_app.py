@@ -646,3 +646,58 @@ def test_rhythm_score_session(page):
     shot(page, "38_rhythm_score_result", full=True)
     r = stored(page)["rhythm"][-1]
     assert r["pattern"] == "score" and r["level"] == 3 and r["n"] == n and r["perfect"] == n - 2
+
+
+def test_chord_assist(page):
+    """コードの種類「メジャー・マイナー」とヒント: 出題・選択肢・度数ボタンが絞られ, ルートに R とヒント, 解説に構成音が出る."""
+    import re
+
+    goto(page)
+    set_settings(page, chordTypes="basic", chordHint=True, explain=True, perRound=10)
+    goto(page, "chord")
+    for i in range(3):
+        names = page.locator(".ans").all_text_contents()
+        assert all(re.fullmatch(r"[A-G][♯♭]?m?", n) for n in names), names
+        assert page.locator("svg.fb .mk.root text").first.text_content() == "R"
+        assert "ルート" in page.locator(".fbmsg").text_content()
+        if i == 0:
+            shot(page, "80_chord_hint")
+        page.locator(".ans").first.click()
+        page.wait_for_selector(".explain")
+        assert "の構成音" in page.locator(".explain").text_content()
+        if i == 0:
+            shot(page, "81_chord_explain")
+        page.click('[data-act="next"]')
+        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+    goto(page, "chord-tones")
+    prompt = page.locator(".prompt").text_content()
+    assert re.fullmatch(r"[A-G][♯♭]?m? の構成音は？", prompt), prompt
+    assert "ヒント" in page.locator(".fbmsg").text_content()
+    shot(page, "82_chord_tones_hint")
+    goto(page, "chord-degree")
+    assert page.locator(".ans").count() == 4
+    assert "ヒント" in page.locator(".fbmsg").text_content()
+    # 綴り: 度数に合った文字で書く
+    res = page.evaluate(
+        """async () => {
+            const a = await import('./js/assist.js');
+            const m = await import('./js/music.js');
+            const sp = (pc, t) => m.CHORD_TYPES[t].tones.map(([s, d]) => a.spellTone(pc, s, d)).join(' ');
+            return [sp(0, 'm'), sp(3, 'maj'), sp(6, 'm'), sp(0, 'dim7'), sp(10, '7')];
+        }"""
+    )
+    assert res == ["C E♭ G", "E♭ G B♭", "F♯ A C♯", "C E♭ G♭ B♭♭", "B♭ D F A♭"]
+
+
+def test_settings_bool_saved_as_bool(page):
+    """設定の ON/OFF は真偽値として保存される（OFF が文字列 'false' にならない）."""
+    goto(page, "settings")
+    page.click('[data-act="set"][data-k="explain"][data-v="false"]')
+    page.click('[data-act="set"][data-k="chordHint"][data-v="true"]')
+    page.click('[data-act="set"][data-k="chordTypes"][data-v="seventh"]')
+    st = stored(page)["settings"]
+    assert st["explain"] is False and st["chordHint"] is True and st["chordTypes"] == "seventh"
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
+    st = stored(page)["settings"]
+    assert (st["chordTypes"], st["chordHint"]) == ("basic", True)
+    assert "assistPreset" not in st

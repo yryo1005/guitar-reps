@@ -2,7 +2,7 @@
  * 初心者サポート：幹音のみの出題，目印の音，回答後の解説（同じ音の位置と目印からの度数），プリセット．
  * 音名当て（note）と位置探し（find）から使う．
  */
-import { IV, OPEN, midi, pcOf, ivBetween } from './music.js';
+import { IV, OPEN, CHORD_TYPES, CHORD_ROOT, midi, pcOf, ivBetween } from './music.js';
 import { S } from './store.js';
 import { fretLabel, noteShort } from './ui.js';
 
@@ -19,9 +19,9 @@ export const LANDMARKS = {
 
 /** 初心者サポートのプリセット（設定に上書きする値）． */
 export const PRESETS = {
-  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true } },
-  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false } },
-  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false } }
+  first: { name: 'はじめて', v: { min: 0, max: 5, naturalOnly: true, landmark: 'c', openLabels: true, stepGuide: true, chordTypes: 'basic', chordHint: true } },
+  used: { name: '慣れてきた', v: { min: 0, max: 12, naturalOnly: true, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'seventh', chordHint: false } },
+  all: { name: '全部', v: { min: 0, max: 12, naturalOnly: false, landmark: 'none', openLabels: false, stepGuide: false, chordTypes: 'all', chordHint: false } }
 };
 
 /**
@@ -348,5 +348,94 @@ export function assistLabel() {
   const parts = [];
   if (s.naturalOnly) parts.push('幹音のみ');
   if (s.landmark && s.landmark !== 'none') parts.push('目印' + LANDMARKS[s.landmark].name);
+  return parts.join('・');
+}
+
+/* ================= コードのサポート ================= */
+
+/** 出題するコードの種類の選択肢（types が null ならすべて）． */
+export const CHORD_SETS = {
+  basic: { name: 'メジャー・マイナー', types: ['maj', 'm'] },
+  seventh: { name: 'セブンスまで', types: ['maj', 'm', '7', 'M7', 'm7'] },
+  all: { name: 'すべて', types: null }
+};
+
+/**
+ * コードの種類の一覧を，設定「コードの種類」で絞り込む（1つも残らなければ元の一覧を返す）．
+ * @param {string[]} types コードの種類（CHORD_TYPES のキー）の配列
+ * @returns {string[]} 絞り込んだ配列
+ */
+export function allowedChordTypes(types) {
+  const set = (CHORD_SETS[S().chordTypes] || CHORD_SETS.all).types;
+  if (!set) return types;
+  const out = types.filter(t => set.includes(t));
+  return out.length ? out : types;
+}
+
+/**
+ * コードのヒントを表示するか．
+ * @returns {boolean} 表示するなら true
+ */
+export function chordHintOn() {
+  return !!S().chordHint;
+}
+
+/**
+ * コードの種類の作り方（度数とルートからの半音数）を文にする．
+ * @param {string} type コードの種類
+ * @param {boolean} [withDegrees] 度数も書くなら true（度数で答える問題では false にして答えを隠す）
+ * @returns {string} 例：'マイナー＝R・♭3・5（ルートから 0・3・7 フレット）'
+ */
+export function chordFormula(type, withDegrees = true) {
+  const t = CHORD_TYPES[type];
+  const semis = t.tones.map(x => x[0]).join('・');
+  if (!withDegrees) return `${t.ja}：ルートから ${semis} フレット上の音`;
+  return `${t.ja}＝${t.tones.map(x => x[1]).join('・')}（ルートから ${semis} フレット）`;
+}
+
+/** 音名の文字（英語・ドレミ）と，その幹音のピッチクラス． */
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTERS_JA = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
+const ACC = { '-2': '♭♭', '-1': '♭', 0: '', 1: '♯', 2: '♯♯' };
+
+/**
+ * コードの構成音を，度数に合った文字で書く（例：Cm の短3度は D♯ ではなく E♭）．
+ * @param {number} pc ルートのピッチクラス
+ * @param {number} semi ルートからの半音数
+ * @param {string} deg 度数の表記（'R'，'♭3'，'5' など）
+ * @returns {string} 音名（設定がドレミならドレミ）
+ */
+export function spellTone(pc, semi, deg) {
+  const num = deg === 'R' ? 1 : +deg.replace(/[♭♯]/g, '');
+  const li = (LETTERS.indexOf(CHORD_ROOT[pc][0]) + num - 1) % 7;
+  let acc = ((pc + semi) % 12 - NATURAL[li] + 12) % 12;
+  if (acc > 6) acc -= 12;
+  const name = S().naming === 'ja' ? LETTERS_JA[li] : LETTERS[li];
+  return name + (ACC[acc] || '');
+}
+
+/**
+ * コードの構成音を音名と度数で示す文を作る（回答後の解説）．
+ * @param {number} pc ルートのピッチクラス
+ * @param {string} type コードの種類
+ * @param {string} name コード名
+ * @returns {string} 例：'Cm の構成音：C・E♭・G（R・♭3・5）'（解説 OFF なら空文字）
+ */
+export function chordTonesText(pc, type, name) {
+  if (!S().explain) return '';
+  const t = CHORD_TYPES[type];
+  const notes = t.tones.map(([semi, deg]) => spellTone(pc, semi, deg)).join('・');
+  return `${name} の構成音：${notes}（${t.tones.map(x => x[1]).join('・')}）\n${chordFormula(type)}`;
+}
+
+/**
+ * コードのモードで有効なサポートを短い文にする（ラウンド履歴に表示）．
+ * @returns {string} 'メジャー・マイナーのみ・ヒント' など（サポートなしなら空文字）
+ */
+export function chordAssistLabel() {
+  const s = S();
+  const parts = [];
+  if (s.chordTypes && s.chordTypes !== 'all') parts.push(CHORD_SETS[s.chordTypes].name + 'のみ');
+  if (s.chordHint) parts.push('ヒント');
   return parts.join('・');
 }

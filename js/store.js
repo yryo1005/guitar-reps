@@ -32,7 +32,8 @@ export function defaults() {
       perRound: 20, smart: true, tonesBy: 'mix',
       bpm: 80, pattern: 'q', bars: 8, latency: 0,
       rHands: false, rTempo: 'fixed', bpmMin: 60, bpmMax: 120, drillN: 8, rRandom: false, rClick: 'always', rLevel: 1,
-      naturalOnly: false, landmark: 'none', openLabels: false, explain: true, stepGuide: false
+      naturalOnly: false, landmark: 'none', openLabels: false, explain: true, stepGuide: false,
+      chordTypes: 'all', chordHint: false
     },
     stats,
     days: {},

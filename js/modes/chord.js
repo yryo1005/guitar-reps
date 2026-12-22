@@ -8,17 +8,38 @@ import { S, state } from '../store.js';
 import { strum, pluck } from '../audio.js';
 import { wpick, rand, shuffle } from '../pick.js';
 import { noteName, noteButton } from '../ui.js';
+import { allowedChordTypes, chordHintOn, chordFormula, chordTonesText, chordAssistLabel } from '../assist.js';
 
 /** フォーム内の度数モードで並べる度数ボタン（半音数）． */
 const FORM_DEGS = [0, 3, 4, 6, 7, 10, 11];
 
 /**
- * 設定範囲に収まるボイシングを返す（無ければ0〜12Fで探す）．
+ * フォーム内の度数モードの回答ボタン（設定「コードの種類」に出てくる度数だけ）．
+ * @returns {number[]} 半音数の配列
+ */
+function degreeButtons() {
+  const used = new Set(allowedChordTypes(FORM_TYPES).flatMap(t => CHORD_TYPES[t].tones.map(x => x[0])));
+  return FORM_DEGS.filter(semi => used.has(semi));
+}
+
+/**
+ * 設定範囲に収まり，設定「コードの種類」に含まれるボイシングを返す（無ければ0〜12Fで探す）．
  * @returns {object[]} ボイシングの配列
  */
 function availableVoicings() {
-  const v = voicingsInRange(S().min, S().max);
-  return v.length ? v : voicingsInRange(0, 12);
+  let v = voicingsInRange(S().min, S().max);
+  if (!v.length) v = voicingsInRange(0, 12);
+  const types = allowedChordTypes([...new Set(v.map(x => x.type))]);
+  return v.filter(x => types.includes(x.type));
+}
+
+/**
+ * ヒント表示時に，フォームのルートの音に「R」を付ける装飾を返す．
+ * @param {object} n ボイシングの音
+ * @returns {object} マークの上書き
+ */
+function rootHint(n) {
+  return chordHintOn() && n.semi === 0 ? { cls: 'root', label: 'R' } : {};
 }
 
 /**
@@ -48,7 +69,7 @@ function voicingMarks(v, decorate = () => ({})) {
  */
 function nameChoices(pc, type) {
   const ans = pc + '|' + type;
-  const sameRoot = shuffle(FORM_TYPES.filter(t => t !== type)).slice(0, 4).map(t => pc + '|' + t);
+  const sameRoot = shuffle(allowedChordTypes(FORM_TYPES).filter(t => t !== type)).slice(0, 4).map(t => pc + '|' + t);
   const others = shuffle([...Array(12).keys()].filter(p => p !== pc)).map(p => p + '|' + type);
   return shuffle([ans, ...sameRoot, ...others.slice(0, 7 - sameRoot.length)]);
 }
@@ -66,6 +87,7 @@ function nameOf(v) {
 /** コード名当て：指板に表示されたフォームのコード名を答える． */
 export const chord = {
   id: 'chord', cat: 'chord', name: 'コード名当て', ic: '🎸', desc: '表示されたフォームのコード名を答える',
+  assist: chordAssistLabel,
 
   /**
    * 問題を作る．種類ごとの成績で重み付けし，その種類のボイシングから選ぶ．
@@ -87,14 +109,15 @@ export const chord = {
    * @returns {{prompt:string, board:object, body:string}} 画面の構成要素
    */
   view(q, fb) {
-    const marks = voicingMarks(q.v, n => (fb ? { label: n.deg, cls: n.semi === 0 ? 'root' : 'tone' } : {}));
+    const marks = voicingMarks(q.v, n => (fb ? { label: n.deg, cls: n.semi === 0 ? 'root' : 'tone' } : rootHint(n)));
     const body = '<div class="grid4">' + q.choices.map(c => {
       let cls = '';
       if (fb && c === q.ans) cls = 'ok';
       else if (fb && c === fb.val) cls = 'ng';
       return `<button class="ans ${cls}" data-v="${c}" ${fb ? 'disabled' : ''}>${nameOf(c)}</button>`;
     }).join('') + '</div>';
-    return { prompt: 'このフォームのコード名は？', board: { marks, muted: q.v.muted, allStrings: true }, body };
+    const hint = chordHintOn() ? 'R がルート（コード名の音）．3度が半音低い（♭3）とマイナー' : '';
+    return { prompt: 'このフォームのコード名は？', board: { marks, muted: q.v.muted, allStrings: true }, body, hint };
   },
 
   /**
@@ -105,7 +128,8 @@ export const chord = {
    */
   judge(q, v) {
     strum(voicingMidis(q.v));
-    return { ok: v === q.ans, val: v, msg: `${nameOf(q.ans)}（${CHORD_TYPES[q.v.type].ja}，${q.v.form}型）` };
+    return { ok: v === q.ans, val: v, msg: `${nameOf(q.ans)}（${CHORD_TYPES[q.v.type].ja}，${q.v.form}型）`,
+      extra: chordTonesText(q.v.rootPc, q.v.type, nameOf(q.ans)) };
   },
 
   /**
@@ -122,6 +146,7 @@ export const chord = {
 export const chordTones = {
   id: 'chord-tones', cat: 'chord', name: '構成音当て', ic: '🧩', desc: '「Cm7 の構成音は？」→ 音名や度数を選ぶ',
   multi: true,
+  assist: chordAssistLabel,
 
   /**
    * 問題を作る．答え方（音名 n／度数 d）は設定に従い，ミックスなら交互にランダム．
@@ -132,7 +157,7 @@ export const chordTones = {
     const pref = S().tonesBy;
     const bys = pref === 'mix' ? ['n', 'd'] : [pref === 'deg' ? 'd' : 'n'];
     const items = [];
-    for (const type in CHORD_TYPES) for (const by of bys) items.push({ type, by });
+    for (const type of allowedChordTypes(Object.keys(CHORD_TYPES))) for (const by of bys) items.push({ type, by });
     const it = wpick(items, x => x.type + '|' + x.by, state.stats['chord-tones'], lastKey);
     const pc = Math.floor(Math.random() * 12);
     const answer = it.by === 'n' ? chordPcs(pc, it.type) : CHORD_TYPES[it.type].tones.map(t => t[0]);
@@ -158,10 +183,11 @@ export const chordTones = {
     h += '</div>';
     h += `<button class="btn submit" data-act="submit" ${fb ? 'disabled' : ''}>決定（${sel.size}つ選択中）</button>`;
     const what = q.by === 'n' ? '音名' : '度数';
+    const tip = chordHintOn() && !fb ? `ヒント：${chordFormula(q.type, q.by === 'n')}．` : '';
     return {
       prompt: `${chordName(q.pc, q.type)} の構成音は？`,
       board: null,
-      hint: `${what}をすべて選んで「決定」`,
+      hint: `${tip}${what}をすべて選んで「決定」`,
       body: h
     };
   },
@@ -204,6 +230,7 @@ export const chordTones = {
 /** フォーム内の度数：フォームの1音を指して「この音は何度？」と聞く． */
 export const chordDegree = {
   id: 'chord-degree', cat: 'chord', name: 'フォーム内の度数', ic: '🔍', desc: 'フォームの1音が何度かを答える',
+  assist: chordAssistLabel,
 
   /**
    * 問題を作る．度数ごとの成績で重み付けする．
@@ -229,9 +256,9 @@ export const chordDegree = {
     const isT = n => n.s === q.t.s && n.f === q.t.f;
     const marks = voicingMarks(q.v, n => {
       if (isT(n)) return { cls: fb ? (fb.ok ? 'ok' : 'ng') : 'target', label: fb ? DEG[n.semi] : '?' };
-      return fb ? { label: DEG[n.semi], cls: n.semi === 0 ? 'root' : 'tone' } : {};
+      return fb ? { label: DEG[n.semi], cls: n.semi === 0 ? 'root' : 'tone' } : rootHint(n);
     });
-    const body = '<div class="grid4">' + FORM_DEGS.map(semi => {
+    const body = '<div class="grid4">' + degreeButtons().map(semi => {
       let cls = '';
       if (fb && semi === q.t.semi) cls = 'ok';
       else if (fb && semi === fb.val) cls = 'ng';
@@ -240,6 +267,7 @@ export const chordDegree = {
     return {
       prompt: `${chordName(q.v.rootPc, q.v.type)} のフォーム：● は何度？`,
       board: { marks, muted: q.v.muted, allStrings: true },
+      hint: chordHintOn() && !fb ? `ヒント：${chordFormula(q.v.type)}` : '',
       body
     };
   },
@@ -254,7 +282,8 @@ export const chordDegree = {
     strum(voicingMidis(q.v));
     pluck(midi(q.t.s, q.t.f), 0.5);
     const val = +v;
-    return { ok: val === q.t.semi, val, msg: `${q.t.s}弦の音は ${DEG[q.t.semi]}` };
+    return { ok: val === q.t.semi, val, msg: `${q.t.s}弦の音は ${DEG[q.t.semi]}`,
+      extra: chordTonesText(q.v.rootPc, q.v.type, chordName(q.v.rootPc, q.v.type)) };
   },
 
   /**
