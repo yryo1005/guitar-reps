@@ -3,6 +3,8 @@
  */
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
+import { noteButton } from '../ui.js';
+import { NATURAL, stepGuide, stepPath } from '../assist.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
 import { positions } from './fret.js';
@@ -49,6 +51,38 @@ const IV_ROLE = [
   'セブンスコード（C7）の♭7．',
   'メジャーセブンス（CM7）の7．ルートの半音下．'
 ];
+
+/** 音程ごとの聞こえ方（響きの印象．半音数をインデックスとする）． */
+export const IV_FEEL = [
+  'ほとんど同じ音に溶け合う．高さだけが違う．',
+  '強くぶつかって濁る．緊張感や不安を感じる響き．',
+  '軽くぶつかるが穏やか．スケールを1歩進む感じ．',
+  '暗く，切ない響き．マイナーの暗さの元．',
+  '明るく，晴れやかで安定した響き．メジャーの明るさの元．',
+  '開けていて素朴．少し宙に浮き，元へ戻りたくなる．',
+  '不安定で落ち着かない．どこかへ解決したくなる響き．',
+  '力強く，空っぽで透明な響き．パワーコードの響き．',
+  '暗く甘い，哀愁のある響き．',
+  '明るく柔らかい，のびやかな響き．',
+  '少しぶつかる，ブルージーで次へ進みたくなる響き．',
+  'とても強くぶつかる．鋭く張りつめ，すぐ上の音（オクターブ）へ行きたくなる．'
+];
+
+/** 音程の響きの分類（聞き分けの手がかり）． */
+export const IV_FEEL_SUMMARY = '響きのまとめ：溶け合う＝8・P5・P4／明暗を決める＝3度と6度（長は明るく，短は暗い）／ぶつかる＝2度と7度（半音差の m2・M7 が最も強い）／不安定＝♭5．';
+
+/**
+ * 耳で度数の解説（聞こえ方，間違えた場合は選んだ度数との違い，度数の種類）を作る．
+ * @param {number} iv 正解の音程（0〜11）
+ * @param {number} val 選んだ音程（0〜11）
+ * @returns {string} 解説（複数行）
+ */
+export function earExplain(iv, val) {
+  const lines = [`聞こえ方：${IV_FEEL[iv]}`];
+  if (val !== iv) lines.push(`選んだ ${IV[val].k}（${IV[val].ja}）は：${IV_FEEL[val]}`);
+  lines.push(IV_FEEL_SUMMARY, intervalQuality(iv));
+  return lines.join('\n');
+}
 
 /**
  * 度数の種類（長，短，完全，減）の説明を作る．
@@ -303,7 +337,7 @@ export const ear = {
   judge(q, v) {
     this.play(q);
     const val = +v;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: S().explain ? intervalQuality(q.iv) : '' };
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: S().explain ? earExplain(q.iv, val) : '' };
   },
 
   /**
@@ -313,5 +347,159 @@ export const ear = {
    */
   miss(q) {
     return ivLabel(q.iv);
+  }
+};
+
+/* ================= 度数で音名 ================= */
+
+/** 音名の文字（C D E F G A B）と，そのピッチクラス． */
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTERS_JA = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
+/** 基準にする音名（文字の番号と変化記号 -1/0/+1）．黒鍵はよく使う綴りにする． */
+const ROOTS = [[0, 0], [1, -1], [1, 0], [2, -1], [2, 0], [3, 0], [3, 1], [4, 0], [5, -1], [5, 0], [6, -1], [6, 0]];
+/** 出題する音程（短2度〜長7度）． */
+const NOTE_IVS = IV_ORDER.filter(i => i !== 0);
+
+/**
+ * 文字の番号と変化記号から音名を作る．
+ * @param {number} li 文字の番号（0=C 〜 6=B）
+ * @param {number} acc 変化記号（-1=♭, 0, +1=♯）
+ * @returns {string} 'E♭' や 'ミ♭'
+ */
+function spell(li, acc) {
+  const base = S().naming === 'ja' ? LETTERS_JA[li] : LETTERS[li];
+  return base + (acc > 0 ? '♯' : acc < 0 ? '♭' : '');
+}
+
+/**
+ * 度数の数字（2〜7）を音程から得る．
+ * @param {number} iv 音程（1〜11）
+ * @returns {number} 度数の数字
+ */
+function degreeNumber(iv) {
+  return +IV[iv].ja.replace(/\D/g, '');
+}
+
+/**
+ * 基準の音から，指定の音程だけ上または下の音を，度数の数字に合った文字で綴る．
+ * @param {number[]} root 基準の音 [文字の番号, 変化記号]
+ * @param {number} iv 音程（1〜11）
+ * @param {number} dir 向き（1=上, -1=下）
+ * @returns {{li:number, acc:number, pc:number, letters:number[], rootPc:number}} 答えの文字，変化記号，ピッチクラス，数えた文字の列，基準のピッチクラス
+ */
+export function intervalTarget(root, iv, dir) {
+  const n = degreeNumber(iv);
+  const rootPc = (NATURAL[root[0]] + root[1] + 12) % 12;
+  const pc = (rootPc + dir * iv + 24) % 12;
+  const letters = [];
+  for (let k = 0; k < n; k++) letters.push((root[0] + dir * k + 70) % 7);
+  const li = letters[letters.length - 1];
+  const acc = ((pc - NATURAL[li] + 18) % 12) - 6;
+  return { li, acc, pc, letters, rootPc };
+}
+
+/**
+ * 出題の項目キー（向きと音程）に合う基準の音を選ぶ．
+ * @param {number} iv 音程
+ * @param {number} dir 向き
+ * @returns {number[]|null} 基準の音（候補が無ければ null）
+ */
+function pickRoot(iv, dir) {
+  const natural = S().naturalOnly;
+  const ok = ROOTS.filter(r => {
+    const t = intervalTarget(r, iv, dir);
+    if (Math.abs(t.acc) > 1) return false;
+    return !natural || (r[1] === 0 && t.acc === 0);
+  });
+  return ok.length ? rand(ok) : null;
+}
+
+/** 度数で音名：「C の長3度上は？」→ 音名を答える． */
+export const intervalNote = {
+  id: 'interval-note', cat: 'interval', name: '度数で音名', ic: '🔤', desc: '「C の長3度上は？」「B の完全5度下は？」→ 音名を答える',
+  assist: () => [S().naturalOnly && '幹音のみ', S().stepGuide && '距離ガイド'].filter(Boolean).join('・'),
+
+  /**
+   * 問題を作る．
+   * @param {string|null} lastKey 直前の出題キー
+   * @returns {{key:string, root:number[], iv:number, dir:number, t:object}} 問題
+   */
+  gen(lastKey) {
+    const keys = [];
+    for (const iv of NOTE_IVS) for (const d of ['+', '-']) keys.push(d + iv);
+    for (let tries = 0; tries < 40; tries++) {
+      const key = wpick(keys, k => k, state.stats['interval-note'], lastKey);
+      const iv = +key.slice(1);
+      const dir = key[0] === '+' ? 1 : -1;
+      const root = pickRoot(iv, dir);
+      if (root) return { key, root, iv, dir, t: intervalTarget(root, iv, dir) };
+    }
+    return { key: '+4', root: [0, 0], iv: 4, dir: 1, t: intervalTarget([0, 0], 4, 1) };
+  },
+
+  /**
+   * 画面の内容を作る．
+   * @param {object} q 問題
+   * @param {object|null} fb フィードバック
+   * @returns {{prompt:string, board:null, under:string, hint:string, body:string}} 画面の構成要素
+   */
+  view(q, fb) {
+    const pcs = S().naturalOnly ? NATURAL : [...Array(12).keys()];
+    const buttons = pcs.map(pc => {
+      let cls = '';
+      if (fb && pc === q.t.pc) cls = 'ok';
+      else if (fb && pc === fb.val) cls = 'ng';
+      return `<button class="ans ${cls}" data-v="${pc}" ${fb ? 'disabled' : ''}>${noteButton(pc)}</button>`;
+    }).join('');
+    const natural = q.root[1] === 0 && q.t.acc === 0;
+    const path = fb && natural ? stepPath(q.t.rootPc, q.t.pc, q.dir) : null;
+    return {
+      prompt: `${spell(q.root[0], q.root[1])} の${IV[q.iv].ja}${q.dir > 0 ? '上' : '下'}は？`,
+      board: null,
+      under: stepGuide(path),
+      hint: `${IV[q.iv].k}：半音${q.iv}個${q.dir > 0 ? '上' : '下'}`,
+      body: `<div class="grid4">${buttons}</div>`
+    };
+  },
+
+  /**
+   * 回答を判定する（ピッチクラスが一致すれば正解）．
+   * @param {object} q 問題
+   * @param {string} v 押されたボタンの値（ピッチクラス）
+   * @returns {{ok:boolean, val:number, msg:string, extra:string}} 判定結果
+   */
+  judge(q, v) {
+    const base = 55 + q.t.rootPc;
+    pluck(base);
+    pluck(base + q.dir * q.iv, 0.5);
+    const val = +v;
+    return { ok: val === q.t.pc, val, msg: this.miss(q), extra: S().explain ? this.explain(q) : '' };
+  },
+
+  /**
+   * 回答後の解説（文字の数え方，半音の数，度数の種類）を作る．
+   * @param {object} q 問題
+   * @returns {string} 解説（複数行）
+   */
+  explain(q) {
+    const n = degreeNumber(q.iv);
+    const word = q.dir > 0 ? '上' : '下';
+    const root = spell(q.root[0], q.root[1]);
+    const ans = spell(q.t.li, q.t.acc);
+    const natural = spell(q.t.li, 0);
+    const lines = [`文字を数える：${q.t.letters.map(li => spell(li, 0)).join('→')}（${word}へ${n}つ目の文字は ${natural}）`];
+    const fix = ans === natural ? `${natural} のまま` : `${natural} を${q.t.acc > 0 ? '♯' : '♭'}にして ${ans}`;
+    lines.push(`半音を数える：${root} から${word}へ半音${q.iv}個 → ${fix}`);
+    lines.push(intervalQuality(q.iv).split('\n')[1]);
+    return lines.join('\n');
+  },
+
+  /**
+   * 間違えた問題の一覧用ラベル．
+   * @param {object} q 問題
+   * @returns {string} 'C の長3度上 → E'
+   */
+  miss(q) {
+    return `${spell(q.root[0], q.root[1])} の${IV[q.iv].ja}${q.dir > 0 ? '上' : '下'} → ${spell(q.t.li, q.t.acc)}`;
   }
 };

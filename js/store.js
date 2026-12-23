@@ -12,7 +12,7 @@ export const VERSION = 1;
 
 /** 1問ごとの統計を持つ練習モードの ID． */
 export const QUIZ_MODE_IDS = [
-  'note', 'find', 'interval', 'interval-find', 'ear', 'chord', 'chord-tones', 'chord-degree', 'scale', 'diatonic', 'analysis', 'circle'
+  'note', 'find', 'interval', 'interval-find', 'interval-note', 'ear', 'chord', 'chord-tones', 'chord-degree', 'scale', 'diatonic', 'analysis', 'circle'
 ];
 
 const MAX_ROUNDS = 300;

@@ -13,6 +13,11 @@ const WAIT_NG = 1900;
 /** 回答後の解説があるときの待ち時間（ms）．「次へ」ボタンで先に進める． */
 const WAIT_OK_EXPLAIN = 2200;
 const WAIT_NG_EXPLAIN = 4000;
+/** 解説1文字あたりの待ち時間（ms）．正解時は読み飛ばしやすいよう短くする． */
+const WAIT_PER_CHAR_OK = 35;
+const WAIT_PER_CHAR_NG = 80;
+/** 解説を表示しているときの待ち時間の上限（ms）． */
+const WAIT_EXPLAIN_MAX = 20000;
 
 /** 進行中のラウンド（無ければ null）． */
 let quiz = null;
@@ -86,8 +91,19 @@ function answer(val) {
   else quiz.misses.push(quiz.def.miss(q));
   quiz.fb = fb;
   render();
-  const wait = fb.extra ? (fb.ok ? WAIT_OK_EXPLAIN : WAIT_NG_EXPLAIN) : (fb.ok ? WAIT_OK : WAIT_NG);
+  const wait = fb.extra ? explainWait(fb) : (fb.ok ? WAIT_OK : WAIT_NG);
   timer = setTimeout(nextQ, wait);
+}
+
+/**
+ * 解説を表示しているときの待ち時間を，解説の長さに応じて決める（「次へ」でいつでも進める）．
+ * @param {{ok:boolean, extra:string}} fb フィードバック
+ * @returns {number} 待ち時間（ms）
+ */
+function explainWait(fb) {
+  const base = fb.ok ? WAIT_OK_EXPLAIN : WAIT_NG_EXPLAIN;
+  const byLength = fb.extra.length * (fb.ok ? WAIT_PER_CHAR_OK : WAIT_PER_CHAR_NG);
+  return Math.min(WAIT_EXPLAIN_MAX, Math.max(base, byLength));
 }
 
 /**

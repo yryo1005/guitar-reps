@@ -2,7 +2,7 @@
  * コードモード：コード名当て（chord），構成音当て（chord-tones），フォーム内の度数（chord-degree）．
  */
 import {
-  CHORD_TYPES, FORM_TYPES, DEG, DEG_ALT, chordName, chordPcs, voicingsInRange, midi
+  CHORD_TYPES, CHORD_FEEL, FORM_TYPES, DEG, DEG_ALT, chordName, chordPcs, voicingsInRange, midi
 } from '../music.js';
 import { S, state } from '../store.js';
 import { strum, pluck } from '../audio.js';
@@ -200,10 +200,13 @@ export const chordTones = {
    */
   judge(q, v) {
     const base = 48 + q.pc;
-    CHORD_TYPES[q.type].tones.forEach(([semi], i) => pluck(base + semi, i * 0.18, 0.3));
+    const tones = CHORD_TYPES[q.type].tones;
+    tones.forEach(([semi], i) => pluck(base + semi, i * 0.18, 0.3));
+    tones.forEach(([semi]) => pluck(base + semi, tones.length * 0.18 + 0.25, 0.22));
     const a = [...q.answer].sort((x, y) => x - y).join(',');
     const b = [...v].sort((x, y) => x - y).join(',');
-    return { ok: a === b, val: v, msg: `${chordName(q.pc, q.type)} = ${this.answerText(q)}` };
+    const extra = S().explain && CHORD_FEEL[q.type] ? `${chordName(q.pc, q.type)} の聞こえ方：${CHORD_FEEL[q.type]}` : '';
+    return { ok: a === b, val: v, msg: `${chordName(q.pc, q.type)} = ${this.answerText(q)}`, extra };
   },
 
   /**

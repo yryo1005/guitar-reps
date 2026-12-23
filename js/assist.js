@@ -2,7 +2,7 @@
  * 初心者サポート：幹音のみの出題，目印の音，回答後の解説（同じ音の位置と目印からの度数），プリセット．
  * 音名当て（note）と位置探し（find）から使う．
  */
-import { IV, OPEN, CHORD_TYPES, CHORD_ROOT, midi, pcOf, ivBetween } from './music.js';
+import { IV, OPEN, CHORD_TYPES, CHORD_FEEL, CHORD_ROOT, midi, pcOf, ivBetween } from './music.js';
 import { S } from './store.js';
 import { fretLabel, noteShort } from './ui.js';
 
@@ -428,7 +428,8 @@ export function chordTonesText(pc, type, name) {
   if (!S().explain) return '';
   const t = CHORD_TYPES[type];
   const notes = t.tones.map(([semi, deg]) => spellTone(pc, semi, deg)).join('・');
-  return `${name} の構成音：${notes}（${t.tones.map(x => x[1]).join('・')}）\n${chordFormula(type)}`;
+  const feel = CHORD_FEEL[type] ? `\n聞こえ方：${CHORD_FEEL[type]}` : '';
+  return `${name} の構成音：${notes}（${t.tones.map(x => x[1]).join('・')}）\n${chordFormula(type)}${feel}`;
 }
 
 /**

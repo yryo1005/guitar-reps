@@ -3,7 +3,7 @@
  * ID はハッシュ（#/note など）と統計キーを兼ねる．
  */
 import { note, find } from './fret.js';
-import { interval, intervalFind, ear } from './interval.js';
+import { interval, intervalFind, ear, intervalNote } from './interval.js';
 import { chord, chordTones, chordDegree } from './chord.js';
 import { scale } from './scale.js';
 import { diatonic, analysis } from './diatonic.js';
@@ -11,12 +11,12 @@ import { circle } from './circle.js';
 
 /** 出題形式（1問ずつ答える）のモード． */
 export const MODES = {};
-for (const m of [note, find, interval, intervalFind, ear, chord, chordTones, chordDegree, scale, diatonic, analysis, circle]) MODES[m.id] = m;
+for (const m of [note, find, interval, intervalFind, intervalNote, ear, chord, chordTones, chordDegree, scale, diatonic, analysis, circle]) MODES[m.id] = m;
 
 /** ホーム画面のカテゴリ．rhythm は出題エンジンではなく専用画面で動く． */
 export const CATEGORIES = [
   { id: 'fret', name: '指板', modes: ['note', 'find'] },
-  { id: 'interval', name: '度数', modes: ['interval', 'interval-find', 'ear'] },
+  { id: 'interval', name: '度数', modes: ['interval', 'interval-find', 'interval-note', 'ear'] },
   { id: 'chord', name: 'コード', modes: ['chord', 'chord-tones', 'chord-degree'] },
   { id: 'scale', name: 'スケール', modes: ['scale'] },
   { id: 'diatonic', name: '理論（度数でつなぐ）', modes: ['diatonic', 'analysis', 'circle'] },
@@ -35,7 +35,7 @@ const CHORD_KEYS = ['min', 'max', 'openLabels', 'explain', 'chordTypes', 'chordH
 /** モードごとに設定画面へ表示する項目（モードの設定で使う項目だけを表示する）． */
 export const SETTING_USES = {
   note: NOTE_KEYS, find: NOTE_KEYS,
-  interval: INTERVAL_KEYS, 'interval-find': INTERVAL_KEYS, ear: ['explain'],
+  interval: INTERVAL_KEYS, 'interval-find': INTERVAL_KEYS, 'interval-note': ['naturalOnly', 'stepGuide', 'explain'], ear: ['explain'],
   chord: CHORD_KEYS, 'chord-tones': CHORD_KEYS, 'chord-degree': CHORD_KEYS,
   scale: ['min', 'max', 'naturalOnly', 'openLabels', 'explain', 'scaleNames'],
   diatonic: ['chordTypes', 'explain'], analysis: ['chordTypes', 'explain'], circle: ['scaleNames', 'explain']

@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright, Page
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "outputs" / "screenshots"
-QUIZ_MODES = ["note", "find", "interval", "interval-find", "ear", "chord", "chord-tones", "chord-degree"]
+QUIZ_MODES = ["note", "find", "interval", "interval-find", "interval-note", "ear", "chord", "chord-tones", "chord-degree"]
 
 
 def free_port() -> int:
@@ -142,6 +142,18 @@ def answer_once(pg: Page) -> None:
     pg.wait_for_selector(".fbmsg.ok, .fbmsg.ng")
 
 
+def advance(pg: Page) -> None:
+    """回答後に次の問題（または結果画面）へ進める. 解説が出ていれば「次へ」を押す.
+
+    Args:
+        pg (Page): フィードバックを表示中のページ.
+    """
+    nxt = pg.locator('[data-act="next"]')
+    if nxt.count():
+        nxt.click()
+    pg.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=7000)
+
+
 def stored(pg: Page) -> dict:
     """保存データを取得する.
 
@@ -154,7 +166,7 @@ def stored(pg: Page) -> dict:
 def test_home_mobile(page):
     """ホームが 390px 幅で横スクロールなしに表示され, 全モードへのリンクがある."""
     goto(page)
-    assert page.locator("a.mode").count() == 14
+    assert page.locator("a.mode").count() == 15
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     shot(page, "01_home", full=True)
 
@@ -192,7 +204,7 @@ def test_quiz_modes(page, mode):
         answer_once(page)
         if i == 0:
             shot(page, f"11_{mode}_feedback")
-        page.wait_for_function("document.querySelector('.fbmsg') && !document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=7000)
+        advance(page)
     st = stored(page)
     total = sum(v["a"] for v in st["stats"][mode].values())
     assert total == 3
@@ -210,7 +222,7 @@ def test_full_round_and_result(page):
             page.click('[data-act="again"]')
         for _ in range(10):
             answer_once(page)
-            page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=7000)
+            advance(page)
         page.wait_for_selector("text=の結果")
     assert page.locator("text=直近1回の平均").count() == 1
     shot(page, "20_result", full=True)
@@ -991,3 +1003,62 @@ def test_interval_quality_text(page):
     assert t["up"].startswith("形：R から1本高い弦の同じフレット") and "1フレット先（ボディ側）" in t["up"]
     assert "1本低い弦の1フレット手前" in t["down"] and "1フレット手前（ヘッド側）にずれる" in t["down"]
     assert t["plain"] == "形：R から1本高い弦の1フレット手前（ヘッド側）．"
+
+
+def test_interval_target_spelling(page):
+    """度数で音名: 答えを度数の数字に合った文字で綴る（C の短3度上は E♭ など）."""
+    goto(page)
+    r = page.evaluate("""async () => {
+        const m = await import('./js/modes/interval.js');
+        const f = (root, iv, dir) => { const t = m.intervalTarget(root, iv, dir); return [t.li, t.acc, t.pc]; };
+        return {
+          cm3: f([0, 0], 3, 1), bp5d: f([6, 0], 7, -1), fsM3: f([3, 1], 4, 1), dbm3d: f([1, -1], 3, -1),
+          ed5: f([2, 0], 6, -1), cM7: f([0, 0], 11, 1), em2: f([2, 0], 1, 1)
+        };
+    }""")
+    assert r["cm3"] == [2, -1, 3]      # E♭
+    assert r["bp5d"] == [2, 0, 4]      # E
+    assert r["fsM3"] == [5, 1, 10]     # A♯
+    assert r["dbm3d"] == [6, -1, 10]   # B♭
+    assert r["ed5"] == [5, 1, 10]      # E の減5度下は A♯（E D C B A の5つ目）
+    assert r["cM7"] == [6, 0, 11]      # B
+    assert r["em2"] == [3, 0, 5]       # F
+
+
+def test_interval_note_mode(page):
+    """度数で音名: 幹音のみでは7択で基準と答えが幹音, 解説に文字の数え方と半音の数が出る. 12音でも動く."""
+    goto(page)
+    set_settings(page, naturalOnly=True, explain=True, stepGuide=True, perRound=10)
+    goto(page, "interval-note")
+    assert page.locator(".ans").count() == 7
+    prompt = page.locator(".prompt").text_content()
+    assert prompt[0] in "CDEFGAB" and prompt[1] == " " and prompt.endswith("は？"), prompt
+    assert page.locator("svg.steps").count() == 1
+    page.locator(".ans").first.click()
+    page.wait_for_selector(".explain")
+    text = page.locator(".explain").text_content()
+    assert "文字を数える" in text and "半音を数える" in text, text
+    assert page.locator(".ans.ok").count() == 1
+    shot(page, "93_interval_note")
+    set_settings(page, naturalOnly=False, stepGuide=False)
+    goto(page, "interval-note")
+    assert page.locator(".ans").count() == 12
+    answer_once(page)
+    assert stored(page)["stats"]["interval-note"]
+
+
+def test_sound_feel_explain(page):
+    """耳で度数とコードの解説に聞こえ方が出る. 耳で度数で間違えたときは選んだ度数の聞こえ方も出る."""
+    goto(page)
+    set_settings(page, explain=True)
+    t = page.evaluate("""async () => {
+        const m = await import('./js/modes/interval.js');
+        return { wrong: m.earExplain(4, 3), right: m.earExplain(7, 7) };
+    }""")
+    assert t["wrong"].startswith("聞こえ方：明るく") and "選んだ m3（短3度）は：暗く" in t["wrong"]
+    assert "選んだ" not in t["right"] and "響きのまとめ" in t["right"]
+    for mode in ("chord", "chord-tones", "chord-degree"):
+        goto(page, mode)
+        answer_once(page)
+        page.wait_for_selector(".explain")
+        assert "聞こえ方：" in page.locator(".explain").text_content(), mode
