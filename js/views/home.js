@@ -36,7 +36,8 @@ export function overrideSummary(id) {
 }
 
 /**
- * カードの右に設定の ⚙ を付ける（カードと ⚙ は別のリンク）．
+ * カードの右上に教本の 📖，お気に入りの ☆，設定の ⚙ を並べる（カードとは別のリンク・ボタン）．
+ * 教本の無いモードは 📖 の位置を空けて，☆ と ⚙ の位置をそろえる．
  * @param {string} card カードの HTML
  * @param {string} href ⚙ のリンク先
  * @param {string} name モード名（読み上げ用）
@@ -46,8 +47,10 @@ function withGear(card, href, name) {
   const id = href.includes('?m=') ? href.split('?m=')[1] : href.replace('#/', '');
   const on = isFavorite(id);
   const star = `<button class="mfav${on ? ' on' : ''}" data-act="fav" data-id="${id}" aria-pressed="${on}" aria-label="${esc(name)}をお気に入り${on ? 'から外す' : 'にする'}">${on ? '★' : '☆'}</button>`;
-  const book = hasBook(id) ? `<a class="mbook" href="#/book?m=${id}" aria-label="${esc(name)}の教本">📖</a>` : '';
-  return `<div class="modewrap">${card}${book}${star}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
+  const book = hasBook(id)
+    ? `<a class="mbook" href="#/book?m=${id}" aria-label="${esc(name)}の教本">📖</a>`
+    : '<span class="mbook none" aria-hidden="true"></span>';
+  return `<div class="modewrap">${card}<div class="mtools">${book}${star}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div></div>`;
 }
 
 /**

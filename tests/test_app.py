@@ -1359,34 +1359,45 @@ def test_hint_button(page, mode):
 
 
 def test_book_interval(page):
-    """ホームの 📖 から度数当ての教本を開き, タップ・スワイプ・矢印・キーでカードをめくれる."""
+    """ホームの 📖 から度数当ての教本を開く. 1枚目は目次で, タップ・スワイプ・矢印・キー・目次でカードをめくれる."""
     goto(page)
-    assert page.locator(".mbook").count() == 1
+    assert page.locator(".mbook:not(.none)").count() == 1
+    assert page.locator(".mtools").count() == page.locator(".modewrap").count()
     page.click('.mbook[href="#/book?m=interval"]')
     page.wait_for_selector(".bkcard")
-    n = page.locator(".bkcard").count()
+    n = page.locator(".bkcard").count() - 1          # 目次を除いた枚数
     assert n >= 10
     num = lambda: page.locator(".bkn").text_content()
-    assert num() == f"1/{n}"
-    shot(page, "98_book_first")
+    assert num() == "目次"
+    assert page.locator(".bktoc button").count() == n
+    shot(page, "98_book_toc")
+    # 目次から指定のカードへ
+    page.locator(".bktoc button").nth(5).click()
+    page.wait_for_function(f"document.querySelector('.bkn').textContent === '6/{n}'")
+    page.wait_for_timeout(600)
+    shot(page, "98_book_board")
+    page.click("[data-act=bktoc]")
+    page.wait_for_function("document.querySelector('.bkn').textContent === '目次'")
+    page.wait_for_timeout(600)
     # 右側をタップ → 次へ，左側をタップ → 前へ
-    box = page.locator(".bkcard").first.bounding_box()
-    page.mouse.click(box["x"] + box["width"] * 0.8, box["y"] + 200)
-    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('2/')")
+    box = page.locator(".bkcard").nth(0).bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.8, box["y"] + 30)
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('1/')")
+    page.wait_for_timeout(600)
+    shot(page, "98_book_first")
     box = page.locator(".bkcard").nth(1).bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.1, box["y"] + 200)
-    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('1/')")
+    page.wait_for_function("document.querySelector('.bkn').textContent === '目次'")
     # スワイプ（横スクロール）
     page.evaluate("(()=>{const t=document.querySelector('.bktrack'); t.scrollLeft = t.clientWidth * 5;})()")
-    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('6/')")
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('5/')")
     assert page.locator(".bkdots i.on").get_attribute("data-i") == "5"
-    shot(page, "98_book_board")
     # 矢印ボタンとキー
     page.click("[data-act=bknext]")
-    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('7/')")
-    page.keyboard.press("ArrowLeft")
     page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('6/')")
-    page.locator(".bkdots i").nth(n - 1).click()
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('5/')")
+    page.locator(".bkdots i").nth(n).click()
     page.wait_for_function(f"document.querySelector('.bkn').textContent === '{n}/{n}'")
     page.wait_for_function("document.querySelector('[data-act=bknext]').disabled")
     # カードの幅がそろっている（図の大きさでずれない）
@@ -1397,7 +1408,7 @@ def test_book_interval(page):
     for w in ("タップ", "モード", "設定", "ボタン", "問題", "練習を", "アプリ", "スコア", "ヒント"):
         assert w not in text, w
     page.click(".bktop .quit")
-    page.wait_for_selector(".mbook")
+    page.wait_for_selector(".mbook:not(.none)")
 
 
 def test_book_unknown_mode(page):

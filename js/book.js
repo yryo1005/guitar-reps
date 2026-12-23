@@ -56,7 +56,7 @@ function shapeTable() {
 }
 
 /**
- * 教本の内容．モード ID → { title, cards: [{h, body, fig}] }．
+ * 教本の内容．モード ID → { title, cards: [{part, h, body, fig}] }．part は目次の区切りの見出し（区切りの最初のカードだけ）．
  * body は段落の配列（HTML を含んでよい）．
  */
 export const BOOKS = {
@@ -64,6 +64,7 @@ export const BOOKS = {
     title: '度数（音程）の基礎',
     cards: [
       {
+        part: 'しくみ',
         h: '度数とは',
         body: [
           '度数は，2つの音の<b>距離</b>を表す呼び方である．基準の音を <b>R（ルート）</b>と呼び，R からどれだけ離れているかで音を表す．',
@@ -107,6 +108,7 @@ export const BOOKS = {
         fig: intervalTable()
       },
       {
+        part: '指板の形',
         h: 'ギターの弦の関係',
         body: [
           '同じ弦では1フレット＝半音1個．隣の<b>1本高い弦</b>（細い弦）は，同じフレットで<b>半音5個（完全4度）高い</b>．',
@@ -174,6 +176,7 @@ export const BOOKS = {
         fig: shapeTable()
       },
       {
+        part: '使い方',
         h: '上下をひっくり返す（転回）',
         body: [
           '2つの音の上下を入れ替えると，度数は<b>数字の和が9</b>，<b>半音の和が12</b>になる度数に変わる．',
@@ -209,7 +212,7 @@ export function hasBook(id) {
 let cur = null;
 
 /**
- * 教本の画面を描画する．
+ * 教本の画面を描画する．1枚目は目次で，項目を押すとそのカードへ移る．
  * @param {HTMLElement} el 描画先の要素
  * @param {string} id モード ID
  * @returns {void}
@@ -217,7 +220,14 @@ let cur = null;
 export function renderBook(el, id) {
   const book = BOOKS[id];
   if (!book) { location.hash = '#/'; return; }
-  const n = book.cards.length;
+  const toc = {
+    h: '目次',
+    body: [],
+    fig: `<ol class="bktoc">${book.cards.map((c, i) => (c.part ? `<li class="part">${esc(c.part)}</li>` : '') +
+      `<li><button data-go="${i + 1}"><span>${i + 1}</span>${esc(c.h)}</button></li>`).join('')}</ol>`
+  };
+  const cards = [toc, ...book.cards];
+  const n = cards.length;
   const mode = MODES[id];
   cur = { id, n, i: 0, el };
   el.innerHTML = `
@@ -225,9 +235,9 @@ export function renderBook(el, id) {
       <div class="bktop">
         <a class="quit" href="#/">✕ 閉じる</a>
         <b class="bkt">${mode ? mode.ic + ' ' : ''}${esc(book.title)}</b>
-        <span class="muted bkn">1/${n}</span>
+        <button class="bkn" data-act="bktoc" aria-label="目次へ">目次</button>
       </div>
-      <div class="bktrack">${book.cards.map((c, i) => `
+      <div class="bktrack">${cards.map((c, i) => `
         <section class="bkcard" data-i="${i}"><div class="bkin">
           <h3>${esc(c.h)}</h3>
           ${c.body.map(p => `<p>${p}</p>`).join('')}
@@ -236,7 +246,7 @@ export function renderBook(el, id) {
       </div>
       <div class="bknav">
         <button class="bkarrow" data-act="bkprev" aria-label="前のカード">◀</button>
-        <div class="bkdots">${book.cards.map((c, i) => `<i data-i="${i}"${i === 0 ? ' class="on"' : ''}></i>`).join('')}</div>
+        <div class="bkdots">${cards.map((c, i) => `<i data-i="${i}"${i === 0 ? ' class="on"' : ''}></i>`).join('')}</div>
         <button class="bkarrow" data-act="bknext" aria-label="次のカード">▶</button>
       </div>
     </div>`;
@@ -261,7 +271,7 @@ function onScroll() {
  */
 function updateNav() {
   const el = cur.el;
-  el.querySelector('.bkn').textContent = `${cur.i + 1}/${cur.n}`;
+  el.querySelector('.bkn').textContent = cur.i === 0 ? '目次' : `${cur.i}/${cur.n - 1}`;
   el.querySelectorAll('.bkdots i').forEach((d, k) => d.classList.toggle('on', k === cur.i));
   el.querySelector('[data-act="bkprev"]').disabled = cur.i === 0;
   el.querySelector('[data-act="bknext"]').disabled = cur.i === cur.n - 1;
@@ -291,6 +301,9 @@ export function handleBookClick(e) {
   const act = e.target.closest('[data-act]');
   if (act && act.dataset.act === 'bkprev') { goCard(cur.i - 1); return true; }
   if (act && act.dataset.act === 'bknext') { goCard(cur.i + 1); return true; }
+  if (act && act.dataset.act === 'bktoc') { goCard(0); return true; }
+  const go = e.target.closest('[data-go]');
+  if (go) { goCard(+go.dataset.go); return true; }
   const dot = e.target.closest('.bkdots i');
   if (dot) { goCard(+dot.dataset.i); return true; }
   const card = e.target.closest('.bkcard');

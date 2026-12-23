@@ -341,22 +341,24 @@ svg.shapes .mc { fill: var(--sub); font-size: 10px; }
 svg.score .tie { fill: none; stroke: var(--text); stroke-width: 1.5; }
 .pad { position: relative; }
 .tieres { font-size: 13px; margin: 8px 0 4px; }
-/* ホームのカードの設定 ⚙ */
+/* ホームのカード：左にコース，右上に 📖・☆・⚙，右下に正答率 */
 .modewrap { position: relative; }
-.modewrap .card.mode { padding-right: 50px; }
-.mgear {
-  position: absolute; right: 4px; bottom: 3px; width: 44px; height: 33px;
-  display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 19px; text-decoration: none; border-radius: 12px;
+.modewrap .card.mode { padding-right: 14px; min-height: 96px; align-items: flex-start; }
+.modewrap .card.mode .tx { padding-right: 104px; padding-top: 2px; }
+.modewrap .card.mode .tx small:not(.own) { display: block; margin-top: 2px; }
+.modewrap .card.mode .acc { position: absolute; right: 14px; bottom: 12px; max-width: 100px; white-space: normal; line-height: 1.35; }
+.modewrap .card.mode .acc b { display: inline; margin-right: 4px; }
+.modewrap .card.mode .acc small.sc { display: block; }
+.mtools { position: absolute; right: 6px; top: 6px; display: flex; gap: 2px; }
+.mbook, .mfav, .mgear {
+  width: 40px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 12px;
+  background: none; border: 0; color: var(--sub); font-size: 20px; line-height: 1; text-decoration: none; cursor: pointer; padding: 0;
 }
-.mgear:active { background: var(--card2); }
+.mbook.none { visibility: hidden; }
+.mbook:active, .mfav:active, .mgear:active { background: var(--card2); }
 svg.score .tn { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; font-style: italic; }
 svg.score .tb { fill: none; stroke: var(--text); stroke-width: 1; }
-.mfav {
-  position: absolute; right: 4px; top: 3px; width: 44px; height: 33px; background: none; border: 0; border-radius: 12px;
-  color: var(--sub); font-size: 20px; cursor: pointer; line-height: 1;
-}
 .mfav.on { color: var(--accent); }
-.mfav:active { background: var(--card2); }
 h2.favh { color: var(--accent); }
 /* スコア */
 .fbmsg .pts { font-size: 12px; margin: 0 6px; color: var(--sub); font-weight: 600; }
@@ -377,16 +379,9 @@ h2.favh { color: var(--accent); }
 .hintbtn:active { background: rgba(255,255,255,.08); }
 .fbmsg.hintmsg { color: #e6b450; }
 /* 教本 */
-.mbook {
-  position: absolute; left: 36px; top: 50%; margin-top: 6px; width: 26px; height: 26px;
-  display: flex; align-items: center; justify-content: center; font-size: 12px; text-decoration: none;
-  background: var(--card2); border: 1px solid var(--line); border-radius: 50%;
-}
-.mbook:active { background: var(--line); }
 .book { display: flex; flex-direction: column; height: calc(100dvh - 96px); min-height: 420px; }
 .bktop { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
 .bktop .bkt { flex: 1; text-align: center; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bktop .bkn { font-size: 13px; min-width: 40px; text-align: right; }
 .bktrack {
   flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden;
   scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
@@ -412,4 +407,14 @@ h2.favh { color: var(--accent); }
 .bkdots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .bkdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); cursor: pointer; }
 .bkdots i.on { background: var(--accent); width: 18px; border-radius: 4px; }
-.mbook::after { content: ''; position: absolute; inset: -8px; }
+.bktop .bkn { background: var(--card2); border: 1px solid var(--line); color: var(--sub); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.bktoc { list-style: none; margin: 0; padding: 0; }
+.bktoc li { border-bottom: 1px solid #2a2f36; }
+.bktoc li.part { border: 0; color: var(--sub); font-size: 12px; font-weight: 700; padding: 10px 2px 2px; }
+.bktoc li.part:first-child { padding-top: 0; }
+.bktoc button {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; color: var(--text);
+  font-size: 14.5px; padding: 7px 4px; cursor: pointer;
+}
+.bktoc button:active { background: var(--card2); }
+.bktoc button span { width: 24px; height: 24px; border-radius: 50%; background: var(--card2); color: var(--accent); display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; }
