@@ -10,11 +10,9 @@ import { esc, pct, accColor } from './ui.js';
 /** 正解・不正解のときに次の問題へ進むまでの待ち時間（ms）． */
 const WAIT_OK = 750;
 const WAIT_NG = 1900;
-/** 回答後の解説があるときの待ち時間（ms）．「次へ」ボタンで先に進める． */
-const WAIT_OK_EXPLAIN = 2200;
+/** 不正解で解説があるときの待ち時間（ms）．「次へ」や解説のタッチで先に進める．正解のときは解説を出さない． */
 const WAIT_NG_EXPLAIN = 4000;
-/** 解説1文字あたりの待ち時間（ms）．正解時は読み飛ばしやすいよう短くする． */
-const WAIT_PER_CHAR_OK = 35;
+/** 解説1文字あたりの待ち時間（ms）． */
 const WAIT_PER_CHAR_NG = 80;
 /** 解説を表示しているときの待ち時間の上限（ms）． */
 const WAIT_EXPLAIN_MAX = 20000;
@@ -123,6 +121,7 @@ function answer(val, hint) {
   const ms = performance.now() - quiz.t0;
   const fb = quiz.def.judge(q, val);
   const ok = fb.ok && !hint;
+  if (ok) { fb.extra = ''; fb.fig = ''; }          // 正解したときは解説を省いてすぐ次へ進む
   recordAnswer(quiz.mode, q.key, ok, ms);
   quiz.n++;
   quiz.ms += ms;
@@ -161,13 +160,11 @@ function confirmLeave(e) {
 
 /**
  * 解説を表示しているときの待ち時間を，解説の長さに応じて決める（「次へ」でいつでも進める）．
- * @param {{ok:boolean, extra:string}} fb フィードバック
+ * @param {{extra:string}} fb フィードバック
  * @returns {number} 待ち時間（ms）
  */
 function explainWait(fb) {
-  const base = fb.ok ? WAIT_OK_EXPLAIN : WAIT_NG_EXPLAIN;
-  const byLength = fb.extra.length * (fb.ok ? WAIT_PER_CHAR_OK : WAIT_PER_CHAR_NG);
-  return Math.min(WAIT_EXPLAIN_MAX, Math.max(base, byLength));
+  return Math.min(WAIT_EXPLAIN_MAX, Math.max(WAIT_NG_EXPLAIN, fb.extra.length * WAIT_PER_CHAR_NG));
 }
 
 /**
@@ -229,6 +226,7 @@ export function handleClick(e) {
     else answer(btn.dataset.v);
     return true;
   }
+  if (quiz.fb && e.target.closest('.explain')) { skipWait(); return true; }   // 解説のどこを押しても次へ
   const act = e.target.closest('[data-act]');
   if (!act) return false;
   const a = act.dataset.act;

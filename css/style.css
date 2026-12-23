@@ -1,7 +1,7 @@
 /* Guitar Reps：モバイルファーストのダークテーマ */
 :root {
   --bg: #14161a; --card: #1f2329; --card2: #272c33; --line: #353b44;
-  --text: #eceef1; --sub: #9aa3ae; --accent: #f0a63a; --ok: #3ecf8e; --ng: #ef5b5b; --root: #5aa9f0;
+  --text: #eceef1; --sub: #9aa3ae; --accent: #a78bfa; --ok: #3ecf8e; --ng: #ef5b5b; --root: #5aa9f0;
   --good: #8fd16a; --wood: #3b2a1c;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -53,7 +53,7 @@ h2 { font-size: 15px; margin: 20px 0 8px; color: var(--sub); font-weight: 600; }
 
 /* ボタン */
 .btn {
-  display: block; text-align: center; text-decoration: none; background: var(--accent); color: #1a1205; border: 0;
+  display: block; text-align: center; text-decoration: none; background: var(--accent); color: #170f2e; border: 0;
   border-radius: 12px; padding: 13px 16px; font-size: 15px; font-weight: 700; cursor: pointer; width: 100%; min-height: 48px;
 }
 .btn.sub { background: var(--card2); color: var(--text); font-weight: 600; }
@@ -107,7 +107,7 @@ svg.fb .hit:active { fill: #ffffff18; }
 }
 .ans small { display: block; font-size: 10px; color: var(--sub); font-weight: 400; margin-top: 2px; }
 .ans:active { background: var(--line); }
-.ans.sel { background: #4a3a1c; border-color: var(--accent); }
+.ans.sel { background: #2f2850; border-color: var(--accent); }
 .ans.ok { background: var(--ok); color: #06210f; border-color: var(--ok); }
 .ans.ok small, .ans.ng small { color: inherit; }
 .ans.ng { background: var(--ng); color: #2a0606; border-color: var(--ng); }
@@ -125,7 +125,7 @@ svg.fb .hit:active { fill: #ffffff18; }
   background: var(--card2); color: var(--sub); border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 10px; font-size: 13px; cursor: pointer; min-height: 36px;
 }
-.seg button.on { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 700; }
+.seg button.on { background: var(--accent); color: #170f2e; border-color: var(--accent); font-weight: 700; }
 select { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 15px; }
 
 /* 進捗のグラフ */
@@ -198,7 +198,7 @@ svg.fb .mk.land text { fill: #eceef1; font-size: 10px; }
 svg.fb .mk.oct circle { fill: #3ecf8e33; stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 3 2; }
 svg.fb .mk.oct text { fill: var(--ok); }
 svg.fb .openlab { fill: var(--accent); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
-.explain {
+.explain { cursor: pointer;
   position: relative; background: var(--card); border-left: 3px solid var(--ok); border-radius: 10px;
   padding: 10px 12px; font-size: 13px; line-height: 1.6; margin: 0 0 6px;
 }
@@ -208,11 +208,11 @@ svg.fb .openlab { fill: var(--accent); font-size: 11px; font-weight: 700; text-a
 }
 .assist-bar {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; text-decoration: none;
-  background: #2a2416; border: 1px solid #5c4a24; color: var(--text); border-radius: 12px; padding: 11px 14px; font-size: 13px; min-height: 44px;
+  background: #221e33; border: 1px solid #463d6b; color: var(--text); border-radius: 12px; padding: 11px 14px; font-size: 13px; min-height: 44px;
 }
 .assist-bar.off { background: var(--card); border-color: var(--line); color: var(--sub); }
 .assist-bar span { color: var(--accent); white-space: nowrap; }
-.assist-tag { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--accent); background: #2a2416; border-radius: 8px; padding: 3px 8px; }
+.assist-tag { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--accent); background: #221e33; border-radius: 8px; padding: 3px 8px; }
 .tag { font-size: 12px; }
 .seg button:disabled { opacity: .35; cursor: not-allowed; }
 
@@ -302,7 +302,7 @@ svg.circle .cn.missed circle { fill: none; stroke: var(--ok); stroke-dasharray: 
 
 .scopeacts { margin-top: 10px; gap: 8px; }
 .scopeacts .btn { flex: 1; margin: 0; }
-.set .own { color: var(--accent, #f0a93b); margin-right: 4px; font-size: 10px; vertical-align: middle; }
+.set .own { color: var(--accent); margin-right: 4px; font-size: 10px; vertical-align: middle; }
 .scopetitle { font-size: 17px; font-weight: 700; }
 .tolink { display: block; margin-top: 10px; color: var(--sub); font-size: 13px; text-align: right; text-decoration: none; }
 .ovlist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -377,7 +377,7 @@ h2.favh { color: var(--accent); }
 .hintbtn { background: none; border: 1px solid var(--line, #444); color: var(--sub); border-radius: 999px; font-size: 12px; padding: 3px 9px; white-space: nowrap; cursor: pointer; }
 .hintbtn:disabled { visibility: hidden; }
 .hintbtn:active { background: rgba(255,255,255,.08); }
-.fbmsg.hintmsg { color: #e6b450; }
+.fbmsg.hintmsg { color: #f2d46b; }
 /* 教本 */
 .book { display: flex; flex-direction: column; height: calc(100dvh - 96px); min-height: 420px; }
 .bktop { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }

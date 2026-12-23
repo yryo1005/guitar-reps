@@ -770,8 +770,9 @@ def test_scale_mode(page):
     page.click('[data-act="next"]')
     page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
     play_scale(page, wrong_first=False)
-    page.wait_for_selector(".explain")
+    page.wait_for_selector(".fbmsg.ok")
     assert "ノーミス" in page.locator(".fbmsg").text_content()
+    assert page.locator(".explain").count() == 0            # 正解のときは解説を出さない
     st = stored(page)["stats"]["scale"]
     assert sum(v["a"] for v in st.values()) == 2 and sum(v["c"] for v in st.values()) == 1
     # 狭い範囲（ポジションが入らない）でも 0〜12F に広げて出題できる
@@ -831,12 +832,20 @@ def test_diatonic_mode(page):
             prompt,
         )
         page.locator(f'.ans[data-v="{v}"]').click()
-        page.wait_for_selector(".explain")
+        page.wait_for_selector(".fbmsg.ok")
         assert "正解" in page.locator(".fbmsg").text_content(), prompt
-        assert "キー" in page.locator(".explain").text_content()
-        page.click('[data-act="next"]')
-        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+        assert page.locator(".explain").count() == 0
+        page.wait_for_function("!document.querySelector('.fbmsg.ok')", timeout=3000)
     shot(page, "93_diatonic_next")
+    # 不正解のときは解説（キーの一覧）を出す
+    for i in range(6):                               # 不正解になるまで選択肢を変えて答える
+        page.locator(".ans").nth(i % 2).click()
+        page.wait_for_selector(".fbmsg.ok, .fbmsg.ng")
+        if page.locator(".fbmsg.ng").count():
+            break
+        page.wait_for_function("!document.querySelector('.fbmsg.ok')", timeout=3000)
+    page.wait_for_selector(".explain")
+    assert "キー" in page.locator(".explain").text_content()
 
 
 def test_analysis_mode(page):
@@ -862,13 +871,15 @@ def test_analysis_mode(page):
             if round_ == 1 and i == 0:
                 d = (d + 1) % 7                     # 2問目は1つ目をわざと間違える
             page.locator(f'.ans[data-v="{d}"]').click()
-        page.wait_for_selector(".explain")
+        page.wait_for_selector(".fbmsg.ok" if round_ == 0 else ".explain")
         msg = page.locator(".fbmsg").text_content()
         assert ("全部正解" in msg) == (round_ == 0), msg
         if round_ == 0:
             shot(page, "95_analysis_done")
-        page.click('[data-act="next"]')
-        page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
+            page.wait_for_function("!document.querySelector('.fbmsg.ok')", timeout=3000)
+        else:
+            page.click('[data-act="next"]')
+            page.wait_for_function("!document.querySelector('.explain')", timeout=2000)
 
 
 def test_circle_mode(page):
@@ -895,9 +906,15 @@ def test_circle_mode(page):
         page.locator(f'svg.circle .cn[data-v="{pc}"]').click()
     shot(page, "96_circle_selected")
     page.click('[data-act="submit"]')
-    page.wait_for_selector(".explain")
+    page.wait_for_selector(".fbmsg.ok")
     assert "正解" in page.locator(".fbmsg").text_content()
     assert page.locator("svg.circle .star").count() == 1
+    assert page.locator(".explain").count() == 0
+    # 不正解（1音足りない）のときは解説を出す
+    page.wait_for_function("!document.querySelector('.fbmsg.ok')", timeout=3000)
+    page.locator("svg.circle .cn").first.click()
+    page.click('[data-act="submit"]')
+    page.wait_for_selector(".explain")
     assert "一筆書き" in page.locator(".explain").text_content()
     shot(page, "97_circle_done")
 
@@ -978,7 +995,7 @@ def test_interval_explain(page):
     set_settings(page, explain=True)
     for mode in ("interval", "interval-find", "ear"):
         goto(page, mode)
-        answer_once(page)
+        page.click(".hintbtn")                      # 正解のときは解説を出さないため，ヒントで解説を出す
         page.wait_for_selector(".explain")
         text = page.locator(".explain").text_content()
         assert "半音" in text and "覚えやすい形" in text, text
@@ -1072,7 +1089,7 @@ def test_explain_layout_and_figures(page):
     set_settings(page, explain=True)
     for mode in ("interval", "interval-find", "interval-note", "ear"):
         goto(page, mode)
-        answer_once(page)
+        page.click(".hintbtn")
         page.wait_for_selector(".explain")
         assert page.locator(".explain svg.fig.strip").count() == 1, mode
         assert page.locator(".explain svg.fig.shapes").count() == 1, mode
@@ -1083,7 +1100,7 @@ def test_explain_layout_and_figures(page):
         if mode == "interval":
             shot(page, "94_interval_figures", full=True)
     goto(page, "chord")
-    answer_once(page)
+    page.click(".hintbtn")
     page.wait_for_selector(".explain svg.fig.strip")
     assert page.locator("svg.fig.strip .cell.tone").count() >= 2
 
@@ -1416,3 +1433,28 @@ def test_book_unknown_mode(page):
     goto(page, "book?m=note")
     page.wait_for_selector(".mode")
     assert page.locator(".book").count() == 0
+
+
+def test_explain_only_when_wrong_and_tap_to_next(page):
+    """正解のときは解説を出さずに次へ進み, 不正解のときは解説を出す. 解説のどこを押しても次の問題へ進む."""
+    goto(page)
+    set_settings(page, explain=True, perRound=40)
+    goto(page, "note")
+    seen = set()
+    for _ in range(30):
+        page.locator(".ans").first.click()
+        page.wait_for_selector(".fbmsg.ok, .fbmsg.ng")
+        if page.locator(".fbmsg.ok").count():
+            assert page.locator(".explain").count() == 0
+            seen.add("ok")
+            page.wait_for_function("!document.querySelector('.fbmsg.ok')", timeout=3000)
+        else:
+            page.wait_for_selector(".explain")
+            seen.add("ng")
+            n0 = page.locator(".qtop .muted").text_content()
+            page.locator(".explain").click(position={"x": 30, "y": 15})   # 「次へ」以外の文章の部分
+            page.wait_for_function("!document.querySelector('.explain')", timeout=1500)
+            assert page.locator(".fbmsg.ng").count() == 0, n0
+        if seen == {"ok", "ng"}:
+            break
+    assert seen == {"ok", "ng"}
