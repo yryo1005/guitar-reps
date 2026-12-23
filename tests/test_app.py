@@ -1378,7 +1378,7 @@ def test_hint_button(page, mode):
 def test_book_interval(page):
     """ホームの 📖 から度数当ての教本を開く. 1枚目は目次で, タップ・スワイプ・矢印・キー・目次でカードをめくれる."""
     goto(page)
-    assert page.locator(".mbook:not(.none)").count() == 1
+    assert page.locator(".mbook:not(.none)").count() == 15
     assert page.locator(".mtools").count() == page.locator(".modewrap").count()
     page.click('.mbook[href="#/book?m=interval"]')
     page.wait_for_selector(".bkcard")
@@ -1428,9 +1428,35 @@ def test_book_interval(page):
     page.wait_for_selector(".mbook:not(.none)")
 
 
+BOOK_IDS = ["note", "find", "interval", "interval-find", "interval-note", "ear", "chord", "chord-tones",
+            "chord-degree", "scale", "diatonic", "analysis", "circle", "rhythm", "score"]
+
+
+def test_all_books(page):
+    """すべてのコースの教本が開け, 1枚目が目次で, カードの幅がそろい, アプリ固有の話を含まない."""
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    goto(page)
+    for id in BOOK_IDS:
+        assert page.locator(f'.mbook[href="#/book?m={id}"]').count() == 1, id
+    for id in BOOK_IDS:
+        goto(page, f"book?m={id}")
+        page.wait_for_selector(".bkcard")
+        n = page.locator(".bkcard").count() - 1
+        assert n >= 6, id
+        assert page.locator(".bktoc button").count() == n, id
+        assert page.locator(".bktoc li.part").count() >= 2, id
+        widths = page.evaluate("[...document.querySelectorAll('.bkcard')].map(c => c.getBoundingClientRect().width)")
+        assert max(widths) - min(widths) < 1, id
+        text = page.locator(".bktrack").text_content()
+        for w in ("タップ", "モード", "設定", "ボタン", "問題", "練習を", "アプリ", "スコア", "ヒント", "undefined", "NaN"):
+            assert w not in text, (id, w)
+    assert not errors, errors
+
+
 def test_book_unknown_mode(page):
     """教本の無いモードを指定したらホームへ戻る."""
-    goto(page, "book?m=note")
+    goto(page, "book?m=calibrate")
     page.wait_for_selector(".mode")
     assert page.locator(".book").count() == 0
 
