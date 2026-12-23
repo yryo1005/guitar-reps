@@ -16,7 +16,7 @@ import { startQuiz, stopQuiz, isActive, handleClick as quizClick } from './quiz.
 import {
   renderRhythmSetup, renderCalibrate, openRhythm, handleRhythmClick, stopRhythm, isRunning, onTap, onRelease
 } from './rhythm.js';
-import { renderHome } from './views/home.js';
+import { renderHome, handleHomeClick } from './views/home.js';
 import { renderProgress, handleProgressClick } from './views/progress.js';
 import { renderSettings, handleSettingsClick, importFile } from './views/settings.js';
 
@@ -75,7 +75,8 @@ function onViewClick(e) {
   if (MODES[r]) { quizClick(e); return; }
   if (r === 'rhythm' || r === 'score' || r === 'calibrate') { handleRhythmClick(e); return; }
   if (r === 'progress') { handleProgressClick(e, view); return; }
-  if (r === 'settings') handleSettingsClick(e, view);
+  if (r === 'settings') { handleSettingsClick(e, view); return; }
+  if (!r) handleHomeClick(e, view);
 }
 
 /**

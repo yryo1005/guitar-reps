@@ -53,7 +53,7 @@ export function settingKeys(id) {
 /** リズム練習の表示情報（ホーム・履歴で使う）． */
 export const RHYTHM_INFO = { id: 'rhythm', name: 'リズム', ic: '🥁', desc: 'メトロノームに合わせてタップ．裏拍・16分・両手・テンポが変わるドリル' };
 /** リズム譜の表示情報（リズム練習の課題「リズム譜」をホームから直接開く）． */
-export const SCORE_INFO = { id: 'score', name: 'リズム譜', ic: '🎵', desc: 'ランダムなリズム譜を見てタップ．初級〜上級（16分）' };
+export const SCORE_INFO = { id: 'score', name: 'リズム譜', ic: '🎵', desc: 'ランダムなリズム譜を見てタップ．16分・3連符・タイ（長押し）' };
 
 /**
  * モード ID から表示名を得る．

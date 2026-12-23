@@ -2,7 +2,7 @@
  * ホーム画面：今日のレップ数・連続日数と，カテゴリ別の練習モード一覧．
  */
 import { MODES, CATEGORIES, RHYTHM_INFO, SCORE_INFO } from '../modes/index.js';
-import { S, state, today, modeOverrides, settingsFor } from '../store.js';
+import { S, state, today, modeOverrides, settingsFor, save } from '../store.js';
 import { PATTERNS, lagText } from '../rhythm.js';
 import { LEVELS } from '../notation.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
@@ -41,7 +41,51 @@ export function overrideSummary(id) {
  * @returns {string} HTML 文字列
  */
 function withGear(card, href, name) {
-  return `<div class="modewrap">${card}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
+  const id = href.includes('?m=') ? href.split('?m=')[1] : href.replace('#/', '');
+  const on = isFavorite(id);
+  const star = `<button class="mfav${on ? ' on' : ''}" data-act="fav" data-id="${id}" aria-pressed="${on}" aria-label="${esc(name)}をお気に入り${on ? 'から外す' : 'にする'}">${on ? '★' : '☆'}</button>`;
+  return `<div class="modewrap">${card}${star}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
+}
+
+/**
+ * モードがお気に入りか．
+ * @param {string} id モード ID（'rhythm'，'score' を含む）
+ * @returns {boolean} お気に入りなら true
+ */
+function isFavorite(id) {
+  return (S().favorites || []).includes(id);
+}
+
+/**
+ * モード ID のカードを作る．
+ * @param {string} id モード ID
+ * @returns {string} HTML 文字列
+ */
+function cardOf(id) {
+  if (id === 'rhythm') return rhythmCard();
+  if (id === 'score') return scoreCard();
+  return MODES[id] ? quizCard(MODES[id]) : '';
+}
+
+/**
+ * ホーム画面のクリックを処理する（☆ でお気に入りの登録・解除）．
+ * @param {MouseEvent} e クリックイベント
+ * @param {HTMLElement} el 描画先の要素
+ * @returns {boolean} 処理した場合 true
+ */
+export function handleHomeClick(e, el) {
+  const b = e.target.closest('[data-act="fav"]');
+  if (!b) return false;
+  const favs = S().favorites || (S().favorites = []);
+  const id = b.dataset.id;
+  const k = favs.indexOf(id);
+  if (k >= 0) favs.splice(k, 1);
+  else favs.push(id);
+  save();
+  const y = window.scrollY;
+  renderHome(el);
+  window.scrollTo(0, y);
+  return true;
 }
 
 /**
@@ -116,11 +160,14 @@ export function renderHome(el) {
     <div class="stat"><b>${streak()}<span class="fire">🔥</span></b><small>連続日数</small></div>
   </div>`;
   h += assistBanner();
+  const favs = (S().favorites || []).filter(id => cardOf(id));
+  if (favs.length) h += `<h2 class="favh">★ お気に入り</h2><div class="stack">${favs.map(cardOf).join('')}</div>`;
   for (const cat of CATEGORIES) {
-    h += `<h2>${esc(cat.name)}</h2><div class="stack">`;
-    for (const id of cat.modes) h += id === 'rhythm' ? rhythmCard() : id === 'score' ? scoreCard() : quizCard(MODES[id]);
-    h += '</div>';
+    const ids = cat.modes.filter(id => !favs.includes(id));
+    if (!ids.length) continue;
+    h += `<h2>${esc(cat.name)}</h2><div class="stack">${ids.map(cardOf).join('')}</div>`;
   }
+  if (!favs.length) h += '<p class="muted">カードの ☆ を押すと，お気に入りとしてホームの一番上に並ぶ．</p>';
   const s = S();
   const hasOwn = Object.keys(MODES).some(id => overrideSummary(id));
   const note = hasOwn ? '<br>● のモードは，そのモードの設定が優先される（練習画面の ⚙ で変更）．' : '';

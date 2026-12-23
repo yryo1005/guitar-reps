@@ -610,7 +610,7 @@ def test_notation_generate(page):
             for (const lv of [1, 2, 3]) {
                 const bars = n.generateScore(200, lv, rnd);
                 out[lv] = {
-                    ok: bars.every(b => { let p = 0; for (const it of b) { if (it.pos !== p) return false; p += it.dur; } return p === 16; }),
+                    ok: bars.every(b => { let p = 0; for (const it of b) { if (Math.abs(it.pos - p) > 1e-6) return false; p += it.dur; } return Math.abs(p - 16) < 1e-6; }),
                     notes: Math.min(...bars.map(b => b.filter(it => !it.rest).length)),
                     durs: [...new Set(bars.flat().map(it => (it.rest ? 'r' : '') + it.dur))].sort(),
                 };
@@ -622,7 +622,8 @@ def test_notation_generate(page):
     for lv in ("1", "2", "3"):
         assert res[lv]["ok"] and res[lv]["notes"] >= 2, (lv, res[lv])
     assert set(res["1"]["durs"]) <= {"2", "4", "8", "r4"}
-    assert "6" in res["2"]["durs"] and "r2" in res["2"]["durs"] and "1" not in res["2"]["durs"]
+    assert "6" in res["2"]["durs"] and "r2" in res["2"]["durs"] and "1" in res["2"]["durs"]   # 中級から16分
+    assert "r1" not in res["2"]["durs"] and "r1" in res["3"]["durs"]                          # 16分休符は上級
     assert "1" in res["3"]["durs"] and "3" in res["3"]["durs"]
     assert res["svg"]
 
@@ -1242,3 +1243,48 @@ def test_home_gears(page):
     goto(page)
     assert page.locator('.mgear[href="#/score"]').count() == 1
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_notation_tuplets_flags(page):
+    """3連符（中級は8分, 上級は4分も）と, 連桁を旗にしたまとまり（中級以上, 3連符は除く）が出る. 描画に「3」が付く."""
+    goto(page)
+    res = page.evaluate("""async () => {
+        const n = await import('./js/notation.js');
+        let x = 0.77;
+        const rnd = () => (x = (x * 9301 + 0.49297) % 1);
+        const out = {};
+        for (const lv of [1, 2, 3]) {
+            const flat = n.generateScore(200, lv, rnd).flat();
+            out[lv] = { t8: flat.filter(it => it.tup && !it.tq).length, tq: flat.filter(it => it.tq).length,
+                        flag: flat.filter(it => it.flag).length, flagTup: flat.filter(it => it.flag && it.tup).length };
+        }
+        const t8 = n.CELLS.t8.items, tq = n.CELLS.tq.items;
+        out.svg8 = (n.scoreSvg([[...t8, ...n.CELLS.h.items.map(it => ({...it, pos: 4})), {pos: 12, dur: 4}]]).match(/class="tn"/g) || []).length;
+        out.svgq = (n.scoreSvg([[...tq, {pos: 8, dur: 8}]]).match(/class="tb"/g) || []).length;
+        out.flagSvg = (n.scoreSvg([[{pos: 0, dur: 2, flag: true}, {pos: 2, dur: 2, flag: true}, {pos: 4, dur: 12}]]).match(/class="bm"/g) || []).length;
+        return out;
+    }""")
+    assert res["1"] == {"t8": 0, "tq": 0, "flag": 0, "flagTup": 0}
+    assert res["2"]["t8"] > 0 and res["2"]["tq"] == 0 and res["2"]["flag"] > 0
+    assert res["3"]["tq"] > 0 and res["3"]["flag"] > 0
+    assert res["2"]["flagTup"] == 0 and res["3"]["flagTup"] == 0
+    assert res["svg8"] == 1 and res["svgq"] == 1
+    assert res["flagSvg"] == 0     # 旗で書くまとまりは連桁を描かない
+
+
+def test_home_favorites(page):
+    """☆ でお気に入りに登録すると一番上の「お気に入り」に並び, 元のカテゴリから消える. もう一度押すと戻る."""
+    goto(page)
+    page.click('.mfav[data-id="chord"]')
+    assert stored(page)["settings"]["favorites"] == ["chord"]
+    first = page.locator(".stack").first
+    assert page.locator("h2").first.text_content() == "★ お気に入り"
+    assert first.locator('a.mode[href="#/chord"]').count() == 1
+    assert page.locator('a.mode[href="#/chord"]').count() == 1
+    assert page.locator('.mfav.on[data-id="chord"]').count() == 1
+    page.click('.mfav[data-id="score"]')
+    assert stored(page)["settings"]["favorites"] == ["chord", "score"]
+    shot(page, "95_home_favorites")
+    page.click('.mfav[data-id="chord"]')
+    assert stored(page)["settings"]["favorites"] == ["score"]
+    assert page.locator("a.mode").count() == 15

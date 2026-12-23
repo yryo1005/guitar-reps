@@ -34,7 +34,7 @@ export function defaults() {
       rHands: false, rTempo: 'fixed', bpmMin: 60, bpmMax: 120, drillN: 8, rRandom: false, rClick: 'always', rLevel: 1,
       naturalOnly: false, landmark: 'none', openLabels: false, explain: true, stepGuide: false,
       chordTypes: 'all', chordHint: false, scaleNames: false,
-      modes: {}
+      modes: {}, favorites: []
     },
     stats,
     days: {},

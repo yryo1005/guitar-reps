@@ -345,7 +345,16 @@ svg.score .tie { fill: none; stroke: var(--text); stroke-width: 1.5; }
 .modewrap { position: relative; }
 .modewrap .card.mode { padding-right: 50px; }
 .mgear {
-  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  position: absolute; right: 4px; bottom: 3px; width: 44px; height: 33px;
   display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 19px; text-decoration: none; border-radius: 12px;
 }
 .mgear:active { background: var(--card2); }
+svg.score .tn { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; font-style: italic; }
+svg.score .tb { fill: none; stroke: var(--text); stroke-width: 1; }
+.mfav {
+  position: absolute; right: 4px; top: 3px; width: 44px; height: 33px; background: none; border: 0; border-radius: 12px;
+  color: var(--sub); font-size: 20px; cursor: pointer; line-height: 1;
+}
+.mfav.on { color: var(--accent); }
+.mfav:active { background: var(--card2); }
+h2.favh { color: var(--accent); }
