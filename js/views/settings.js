@@ -4,7 +4,7 @@
 import { S, save, exportJSON, importJSON, resetProgress, today, settingsFor, modeOverrides, writeSetting, clearOverrides } from '../store.js';
 import { fretLabel, seg, esc } from '../ui.js';
 import { PRESETS, LANDMARKS, CHORD_SETS, currentPreset } from '../assist.js';
-import { MODES, CATEGORIES, settingKeys } from '../modes/index.js';
+import { MODES, settingKeys } from '../modes/index.js';
 
 /**
  * 設定画面で編集している対象のモード ID を，ハッシュ（#/settings?m=note）から得る．
@@ -16,38 +16,35 @@ export function settingScope() {
 }
 
 /**
- * 対象を選ぶ select 要素を作る．
- * @param {string|null} scope 対象のモード ID
+ * モードの設定画面の上部（モード名，練習に戻る，共通に戻す，共通の設定へのリンク）を作る．
+ * @param {string} scope 対象のモード ID
  * @returns {string} HTML 文字列
  */
-function scopeSelect(scope) {
-  const groups = CATEGORIES.map(c => {
-    const opts = c.modes.filter(id => MODES[id]).map(id => {
-      const mark = Object.keys(modeOverrides(id)).length ? '● ' : '';
-      return `<option value="${id}" ${id === scope ? 'selected' : ''}>${mark}${esc(MODES[id].name)}</option>`;
-    }).join('');
-    return opts ? `<optgroup label="${esc(c.name)}">${opts}</optgroup>` : '';
-  }).join('');
-  return `<select id="selScope" aria-label="設定の対象"><option value="">全モード共通</option>${groups}</select>`;
+function modeHeader(scope) {
+  const own = Object.keys(modeOverrides(scope)).length;
+  return `<div class="card scope">
+    <div class="scopetitle">${MODES[scope].ic} ${esc(MODES[scope].name)} の設定</div>
+    <p class="muted" style="margin:6px 0 0">このモードだけに効く設定である．このモードで使う項目だけを表示し，共通の設定と違う項目には ● を付ける．</p>
+    <div class="row scopeacts">
+      <a class="btn" href="#/${scope}">練習に戻る ▶</a>
+      <button class="btn sub" data-act="clearMode" ${own ? '' : 'disabled'}>共通に戻す</button></div>
+    <a class="tolink" href="#/settings">全モード共通の設定 ›</a>
+  </div>`;
 }
 
 /**
- * 設定画面の上部（対象の選択と説明）を作る．
- * @param {string|null} scope 対象のモード ID
+ * 共通の設定画面に出す，個別の設定があるモードの一覧を作る．
  * @returns {string} HTML 文字列
  */
-function scopeCard(scope) {
-  const own = scope ? Object.keys(modeOverrides(scope)).length : 0;
-  const note = scope
-    ? `「${esc(MODES[scope].name)}」だけの設定である．このモードで使う項目だけを表示し，共通と違う項目には ● を付ける．`
-    : '各モードの設定は，モードを選んで個別に変えられる（変えていない項目は共通の設定に従う）．● は個別の設定があるモード．';
-  return `<div class="card scope">
-    <div class="set"><label>設定の対象</label>${scopeSelect(scope)}</div>
-    <p class="muted" style="margin:6px 0 0">${note}</p>
-    ${scope ? `<div class="row scopeacts">
-      <a class="btn" href="#/${scope}">このモードを練習 ▶</a>
-      <button class="btn sub" data-act="clearMode" ${own ? '' : 'disabled'}>共通に戻す</button></div>` : ''}
-  </div>`;
+function overridesCard() {
+  const ids = Object.keys(MODES).filter(id => Object.keys(modeOverrides(id)).length);
+  const items = ids.map(id => `<li><a href="#/settings?m=${id}">● ${esc(MODES[id].name)}<span class="muted">（${Object.keys(modeOverrides(id)).length}項目）</span></a>
+      <button class="mini" data-act="clearMode" data-m="${id}">共通に戻す</button></li>`).join('');
+  const body = ids.length
+    ? `<p class="muted" style="margin:0 0 6px">次のモードは個別の設定が優先される．</p><ul class="list ovlist">${items}</ul>`
+    : '';
+  return `<h2>モードごとの設定</h2><div class="card">${body}
+    <p class="muted" style="margin:${ids.length ? '6px' : '0'} 0 0">練習画面の右上の ⚙ から，そのモードだけの設定（弦や範囲，サポートなど）を変えられる．</p></div>`;
 }
 
 /**
@@ -180,8 +177,10 @@ function globalCards(s) {
 export function renderSettings(el) {
   const scope = settingScope();
   const s = settingsFor(scope);
-  el.innerHTML = scopeCard(scope) + assistCard(scope, s) + rangeCard(scope, s) + practiceCard(scope, s) + (scope ? '' : globalCards(s));
-  el.querySelector('#selScope').onchange = e => { location.hash = e.target.value ? '#/settings?m=' + e.target.value : '#/settings'; };
+  const hasOwn = Object.keys(MODES).some(id => Object.keys(modeOverrides(id)).length);
+  const head = scope ? modeHeader(scope) : (hasOwn ? overridesCard() : '');
+  const tail = scope ? '' : (hasOwn ? '' : overridesCard()) + globalCards(s);
+  el.innerHTML = head + assistCard(scope, s) + rangeCard(scope, s) + practiceCard(scope, s) + tail;
   const selMin = el.querySelector('#selMin');
   if (!selMin) return;
   selMin.onchange = e => setRange(el, +e.target.value, settingsFor(scope).max);
@@ -229,7 +228,7 @@ export function handleSettingsClick(e, el) {
   const v = b.dataset.v;
   if (act === 'set') applySetting(settingScope(), b.dataset.k, v);
   else if (act === 'string') toggleString(settingScope(), +v);
-  else if (act === 'clearMode') clearOverrides(settingScope());
+  else if (act === 'clearMode') clearOverrides(b.dataset.m || settingScope());
   else if (act === 'lat') S().latency = Math.max(-300, Math.min(500, S().latency + +v));
   else if (act === 'export') { download(); return true; }
   else if (act === 'import') { document.getElementById('importFile').click(); return true; }

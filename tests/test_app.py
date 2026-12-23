@@ -911,7 +911,8 @@ def test_mode_settings(page):
     goto(page)
     set_settings(page, perRound=10, strings=[1, 2, 3, 4, 5, 6], min=0, max=12)
     goto(page, "settings?m=note")
-    assert page.locator("#selScope").input_value() == "note"
+    assert "音名当て の設定" in page.locator(".scopetitle").text_content()
+    assert page.locator("#selScope").count() == 0
     assert page.locator('[data-k="chordTypes"]').count() == 0
     assert page.locator('[data-k="naming"]').count() == 0
     assert page.locator('[data-act="clearMode"]').is_disabled()
@@ -923,6 +924,7 @@ def test_mode_settings(page):
     assert st["strings"] == [1, 2, 3, 4, 5, 6] and st["perRound"] == 10
     assert page.locator(".set .own").count() == 2
     shot(page, "90_mode_settings")
+    assert page.locator('a.tolink[href="#/settings"]').count() == 1
     page.click('a.btn[href="#/note"]')
     page.wait_for_selector(".qtop")
     assert "/30" in page.locator(".qtop .muted").text_content()
@@ -934,11 +936,15 @@ def test_mode_settings(page):
     assert all(k.startswith("6-") for k in stored(page)["stats"]["note"])
     goto(page, "find")
     assert "/10" in page.locator(".qtop .muted").text_content()
+    # 共通の設定画面: モードの見出しは無く, 個別の設定があるモードの一覧から開ける・戻せる
     goto(page, "settings")
-    assert "●" in page.locator('#selScope option[value="note"]').text_content()
-    goto(page, "settings?m=note")
-    page.click('[data-act="clearMode"]')
+    assert page.locator(".scopetitle").count() == 0
+    assert page.locator('[data-k="naming"]').count() == 2
+    assert page.locator('.ovlist a[href="#/settings?m=note"]').count() == 1
+    shot(page, "92_settings_overrides", full=True)
+    page.click('.ovlist [data-act="clearMode"][data-m="note"]')
     assert "note" not in stored(page)["settings"]["modes"]
+    assert page.locator(".ovlist").count() == 0
 
 
 def test_mode_preset_only_relevant_keys(page):
