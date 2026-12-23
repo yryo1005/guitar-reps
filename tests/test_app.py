@@ -1356,3 +1356,52 @@ def test_hint_button(page, mode):
     page.wait_for_selector(".scoreline .rank")
     rd = stored(page)["rounds"][-1]
     assert rd["n"] == 2 and rd["c"] == 0 and rd["sc"] == 0
+
+
+def test_book_interval(page):
+    """ホームの 📖 から度数当ての教本を開き, タップ・スワイプ・矢印・キーでカードをめくれる."""
+    goto(page)
+    assert page.locator(".mbook").count() == 1
+    page.click('.mbook[href="#/book?m=interval"]')
+    page.wait_for_selector(".bkcard")
+    n = page.locator(".bkcard").count()
+    assert n >= 10
+    num = lambda: page.locator(".bkn").text_content()
+    assert num() == f"1/{n}"
+    shot(page, "98_book_first")
+    # 右側をタップ → 次へ，左側をタップ → 前へ
+    box = page.locator(".bkcard").first.bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.8, box["y"] + 200)
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('2/')")
+    box = page.locator(".bkcard").nth(1).bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.1, box["y"] + 200)
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('1/')")
+    # スワイプ（横スクロール）
+    page.evaluate("(()=>{const t=document.querySelector('.bktrack'); t.scrollLeft = t.clientWidth * 5;})()")
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('6/')")
+    assert page.locator(".bkdots i.on").get_attribute("data-i") == "5"
+    shot(page, "98_book_board")
+    # 矢印ボタンとキー
+    page.click("[data-act=bknext]")
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('7/')")
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_function("document.querySelector('.bkn').textContent.startsWith('6/')")
+    page.locator(".bkdots i").nth(n - 1).click()
+    page.wait_for_function(f"document.querySelector('.bkn').textContent === '{n}/{n}'")
+    page.wait_for_function("document.querySelector('[data-act=bknext]').disabled")
+    # カードの幅がそろっている（図の大きさでずれない）
+    widths = page.evaluate("[...document.querySelectorAll('.bkcard')].map(c => c.getBoundingClientRect().width)")
+    assert max(widths) - min(widths) < 1
+    # ギターの知識だけを書く（アプリの操作や機能の話を含めない）
+    text = page.locator(".bktrack").text_content()
+    for w in ("タップ", "モード", "設定", "ボタン", "問題", "練習を", "アプリ", "スコア", "ヒント"):
+        assert w not in text, w
+    page.click(".bktop .quit")
+    page.wait_for_selector(".mbook")
+
+
+def test_book_unknown_mode(page):
+    """教本の無いモードを指定したらホームへ戻る."""
+    goto(page, "book?m=note")
+    page.wait_for_selector(".mode")
+    assert page.locator(".book").count() == 0

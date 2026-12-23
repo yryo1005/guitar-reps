@@ -6,6 +6,7 @@ import { S, state, today, modeOverrides, settingsFor, save } from '../store.js';
 import { PATTERNS, lagText } from '../rhythm.js';
 import { LEVELS } from '../notation.js';
 import { rankOf } from '../quiz.js';
+import { hasBook } from '../book.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
 import { assistLabel, currentPreset, PRESETS, chordAssistLabel, LANDMARKS, CHORD_SETS } from '../assist.js';
 
@@ -45,7 +46,8 @@ function withGear(card, href, name) {
   const id = href.includes('?m=') ? href.split('?m=')[1] : href.replace('#/', '');
   const on = isFavorite(id);
   const star = `<button class="mfav${on ? ' on' : ''}" data-act="fav" data-id="${id}" aria-pressed="${on}" aria-label="${esc(name)}をお気に入り${on ? 'から外す' : 'にする'}">${on ? '★' : '☆'}</button>`;
-  return `<div class="modewrap">${card}${star}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
+  const book = hasBook(id) ? `<a class="mbook" href="#/book?m=${id}" aria-label="${esc(name)}の教本">📖</a>` : '';
+  return `<div class="modewrap">${card}${book}${star}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
 }
 
 /**

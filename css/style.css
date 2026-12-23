@@ -376,3 +376,40 @@ h2.favh { color: var(--accent); }
 .hintbtn:disabled { visibility: hidden; }
 .hintbtn:active { background: rgba(255,255,255,.08); }
 .fbmsg.hintmsg { color: #e6b450; }
+/* 教本 */
+.mbook {
+  position: absolute; left: 36px; top: 50%; margin-top: 6px; width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; text-decoration: none;
+  background: var(--card2); border: 1px solid var(--line); border-radius: 50%;
+}
+.mbook:active { background: var(--line); }
+.book { display: flex; flex-direction: column; height: calc(100dvh - 96px); min-height: 420px; }
+.bktop { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.bktop .bkt { flex: 1; text-align: center; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bktop .bkn { font-size: 13px; min-width: 40px; text-align: right; }
+.bktrack {
+  flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+}
+.bktrack::-webkit-scrollbar { display: none; }
+.bkcard { flex: 0 0 100%; min-width: 0; max-width: 100%; scroll-snap-align: start; scroll-snap-stop: always; padding: 0 3px; box-sizing: border-box; height: 100%; }
+.bkin {
+  height: 100%; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; min-width: 0; background: var(--card); border-radius: 16px;
+  padding: 16px 16px 20px; border: 1px solid var(--line); user-select: none; -webkit-user-select: none;
+}
+.bkin h3 { margin: 0 0 10px; font-size: 19px; color: var(--accent); }
+.bkin p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.75; }
+.bkin p b { color: var(--text); background: rgba(255,255,255,.06); padding: 0 3px; border-radius: 4px; }
+.bkin .figwrap, .bkin .bkfb { margin-top: 12px; }
+.bkin .bkfb { background: var(--bg); }
+.bktable { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+.bktable th { color: var(--sub); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.bktable td { padding: 5px 6px; border-bottom: 1px solid #2a2f36; }
+.bktable tr.maj td:first-child { color: var(--accent); font-weight: 700; }
+.bknav { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 2px; }
+.bkarrow { background: none; border: 0; color: var(--text); font-size: 18px; width: 48px; height: 40px; border-radius: 10px; cursor: pointer; }
+.bkarrow:disabled { opacity: .25; }
+.bkdots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.bkdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); cursor: pointer; }
+.bkdots i.on { background: var(--accent); width: 18px; border-radius: 4px; }
+.mbook::after { content: ''; position: absolute; inset: -8px; }

@@ -17,6 +17,7 @@ import {
   renderRhythmSetup, renderCalibrate, openRhythm, handleRhythmClick, stopRhythm, isRunning, onTap, onRelease
 } from './rhythm.js';
 import { renderHome, handleHomeClick } from './views/home.js';
+import { renderBook, handleBookClick, handleBookKey } from './book.js';
 import { renderProgress, handleProgressClick } from './views/progress.js';
 import { renderSettings, handleSettingsClick, importFile } from './views/settings.js';
 
@@ -56,6 +57,7 @@ function route() {
   window.scrollTo(0, 0);
   if (MODES[r]) { setNav('home'); startQuiz(r, view); return; }
   if (r === 'rhythm' || r === 'score') { setNav('home'); openRhythm(r === 'score'); renderRhythmSetup(view); return; }
+  if (r === 'book') { setNav('home'); renderBook(view, new URLSearchParams(location.hash.split('?')[1] || '').get('m')); return; }
   if (r === 'progress') { setNav('progress'); renderProgress(view); return; }
   if (r === 'settings') { setNav('settings'); renderSettings(view); return; }
   if (r === 'calibrate') { setNav(NAV_OF.calibrate); renderCalibrate(view); return; }
@@ -74,6 +76,7 @@ function onViewClick(e) {
   if (again) { startQuiz(again.dataset.mode, view); window.scrollTo(0, 0); return; }
   if (MODES[r]) { quizClick(e); return; }
   if (r === 'rhythm' || r === 'score' || r === 'calibrate') { handleRhythmClick(e); return; }
+  if (r === 'book') { handleBookClick(e); return; }
   if (r === 'progress') { handleProgressClick(e, view); return; }
   if (r === 'settings') { handleSettingsClick(e, view); return; }
   if (!r) handleHomeClick(e, view);
@@ -109,6 +112,7 @@ for (const type of ['pointerup', 'pointercancel']) {
   });
 }
 document.addEventListener('keydown', e => {
+  if (currentRoute() === 'book' && handleBookKey(e)) { e.preventDefault(); return; }
   const hand = TAP_KEYS[e.code];
   if (!isRunning() || e.repeat || !hand) return;
   e.preventDefault();
