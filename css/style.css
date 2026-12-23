@@ -358,3 +358,16 @@ svg.score .tb { fill: none; stroke: var(--text); stroke-width: 1; }
 .mfav.on { color: var(--accent); }
 .mfav:active { background: var(--card2); }
 h2.favh { color: var(--accent); }
+/* スコア */
+.fbmsg .pts { font-size: 12px; margin: 0 6px; color: var(--sub); font-weight: 600; }
+.scoreline { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 6px 0 4px; }
+.scoreline .big small { font-size: 18px; margin-left: 2px; }
+.rank { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; font-size: 30px; font-weight: 900; color: #111; }
+.rankS { background: #f0c03a; } .rankA { background: var(--ok); } .rankB { background: var(--root); } .rankC { background: #9aa3ae; }
+.res2 { display: flex; justify-content: center; gap: 22px; margin: 4px 0 8px; }
+.res2 div { display: flex; flex-direction: column; align-items: center; }
+.res2 b { font-size: 20px; }
+.res2 b small { font-size: 12px; margin-left: 1px; }
+.res2 > div > small { color: var(--sub); font-size: 11px; }
+.acc small.sc { display: block; color: var(--sub); font-size: 11px; }
+.hsc { color: var(--sub); margin-left: 6px; font-size: 11px; }

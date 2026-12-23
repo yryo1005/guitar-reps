@@ -221,7 +221,7 @@ function recentRounds() {
   if (!rec.length) return '';
   const note = rec.some(r => r.assist) ? '<div class="legend">🔰＝初心者サポート（幹音のみ・目印）を使ったラウンド</div>' : '';
   return `<h2>最近のラウンド</h2><div class="card"><ul class="list">${rec.map(r =>
-    `<li><span>${r.date.slice(5)}　${esc(modeName(r.mode))}${r.assist ? ` <span class="tag" title="${esc(r.assist)}">🔰</span>` : ''}</span><span style="color:${accColor(r.c / r.n)}">${r.c}/${r.n}（${pct(r.c / r.n)}）</span></li>`).join('')}</ul>${note}</div>`;
+    `<li><span>${r.date.slice(5)}　${esc(modeName(r.mode))}${r.assist ? ` <span class="tag" title="${esc(r.assist)}">🔰</span>` : ''}</span><span style="color:${accColor(r.c / r.n)}">${r.c}/${r.n}（${pct(r.c / r.n)}）${typeof r.sc === 'number' ? `<small class="hsc">${r.sc}点</small>` : ''}</span></li>`).join('')}</ul>${note}</div>`;
 }
 
 /**

@@ -23,6 +23,15 @@ export const CATEGORIES = [
   { id: 'rhythm', name: 'リズム', modes: ['rhythm', 'score'] }
 ];
 
+/**
+ * モードごとの目標の回答時間（秒）．スコアは，正解で目標時間以内なら 100 点，目標時間の3倍で 50 点となる．
+ * 複数の入力が必要なモード（構成音当て，スケール，度数分析，円でスケール）や，音を聞くモードは長めにする．
+ */
+export const TIME_GOAL = {
+  note: 2.5, find: 3, interval: 3, 'interval-find': 4, 'interval-note': 4, ear: 4,
+  chord: 4, 'chord-tones': 8, 'chord-degree': 3, scale: 15, diatonic: 4, analysis: 10, circle: 10
+};
+
 /** すべての出題モードで使う設定の項目． */
 const COMMON_KEYS = ['perRound', 'smart'];
 /** 指板の音名を扱うモードで使う設定の項目． */

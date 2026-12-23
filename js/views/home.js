@@ -5,6 +5,7 @@ import { MODES, CATEGORIES, RHYTHM_INFO, SCORE_INFO } from '../modes/index.js';
 import { S, state, today, modeOverrides, settingsFor, save } from '../store.js';
 import { PATTERNS, lagText } from '../rhythm.js';
 import { LEVELS } from '../notation.js';
+import { rankOf } from '../quiz.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
 import { assistLabel, currentPreset, PRESETS, chordAssistLabel, LANDMARKS, CHORD_SETS } from '../assist.js';
 
@@ -96,10 +97,12 @@ export function handleHomeClick(e, el) {
 function quizCard(m) {
   const t = sumTable(state.stats[m.id] || {});
   const own = overrideSummary(m.id);
+  const last = state.rounds.filter(r => r.mode === m.id && typeof r.sc === 'number').slice(-1)[0];
+  const sc = last ? `<small class="sc">直近 ${last.sc}点・${rankOf(last.sc)}</small>` : '';
   return withGear(`<a class="card mode" href="#/${m.id}">
     <div class="ic">${m.ic}</div>
     <div class="tx"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small>${own ? `<small class="own">● ${esc(own)}</small>` : ''}</div>
-    <div class="acc"><b>${t.a ? pct(t.c / t.a) : '—'}</b>${t.a}問</div>
+    <div class="acc"><b>${t.a ? pct(t.c / t.a) : '—'}</b>${t.a}問${sc}</div>
   </a>`, `#/settings?m=${m.id}`, m.name);
 }
 

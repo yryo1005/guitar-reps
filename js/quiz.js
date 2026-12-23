@@ -2,7 +2,7 @@
  * 出題エンジン：1ラウンド（10〜50問）の進行，回答の記録，結果画面．
  * 各モード（modes/*.js）の gen / view / judge / miss を呼び出して動く．
  */
-import { MODES } from './modes/index.js';
+import { MODES, TIME_GOAL } from './modes/index.js';
 import { S, state, recordAnswer, pushRound } from './store.js';
 import { fretboard } from './fretboard.js';
 import { esc, pct, accColor } from './ui.js';
@@ -18,6 +18,42 @@ const WAIT_PER_CHAR_OK = 35;
 const WAIT_PER_CHAR_NG = 80;
 /** 解説を表示しているときの待ち時間の上限（ms）． */
 const WAIT_EXPLAIN_MAX = 20000;
+
+/** 目標時間が定められていないモードの目標時間（秒）． */
+const DEFAULT_GOAL = 4;
+/** 評価の境目（スコアの下限）． */
+const RANKS = [['S', 90], ['A', 75], ['B', 60], ['C', 0]];
+
+/**
+ * 1問の得点を求める．不正解は 0 点．正解は目標時間以内なら 100 点，目標時間の3倍以上なら 50 点とし，その間は直線で減らす．
+ * @param {boolean} ok 正解なら true
+ * @param {number} ms 回答時間（ms）
+ * @param {number} goal 目標時間（秒）
+ * @returns {number} 得点（0〜100）
+ */
+export function questionPoints(ok, ms, goal) {
+  if (!ok) return 0;
+  const r = (ms / 1000 - goal) / (2 * goal);
+  return Math.round(100 - 50 * Math.min(1, Math.max(0, r)));
+}
+
+/**
+ * スコアの評価を返す．
+ * @param {number} score スコア（0〜100）
+ * @returns {string} 'S'，'A'，'B'，'C'
+ */
+export function rankOf(score) {
+  return RANKS.find(([, lo]) => score >= lo)[0];
+}
+
+/**
+ * モードの目標時間（秒）．
+ * @param {string} id モード ID
+ * @returns {number} 目標時間
+ */
+export function timeGoal(id) {
+  return TIME_GOAL[id] || DEFAULT_GOAL;
+}
 
 /** 進行中のラウンド（無ければ null）． */
 let quiz = null;
@@ -45,7 +81,7 @@ export function startQuiz(modeId, el) {
   view = el;
   const def = MODES[modeId];
   const assist = def.assist ? def.assist() : '';
-  quiz = { mode: modeId, def, assist, n: 0, total: S().perRound, correct: 0, ms: 0, misses: [], lastKey: null };
+  quiz = { mode: modeId, def, assist, n: 0, total: S().perRound, correct: 0, ms: 0, pts: 0, misses: [], lastKey: null };
   nextQ();
 }
 
@@ -87,6 +123,9 @@ function answer(val) {
   recordAnswer(quiz.mode, q.key, fb.ok, ms);
   quiz.n++;
   quiz.ms += ms;
+  fb.ms = ms;
+  fb.pts = questionPoints(fb.ok, ms, timeGoal(quiz.mode));
+  quiz.pts += fb.pts;
   if (fb.ok) quiz.correct++;
   else quiz.misses.push(quiz.def.miss(q));
   quiz.fb = fb;
@@ -143,7 +182,7 @@ function skipWait() {
  * @returns {void}
  */
 function finish() {
-  const r = { mode: quiz.mode, n: quiz.n, c: quiz.correct, ms: Math.round(quiz.ms) };
+  const r = { mode: quiz.mode, n: quiz.n, c: quiz.correct, ms: Math.round(quiz.ms), sc: quiz.n ? Math.round(quiz.pts / quiz.n) : 0 };
   if (quiz.assist) r.assist = quiz.assist;
   pushRound(r);
   const done = quiz;
@@ -202,7 +241,7 @@ function render() {
   const { q, fb } = quiz;
   const v = quiz.def.view(q, fb, quiz.sel);
   let msg = esc(v.hint || '');
-  if (fb) msg = (fb.ok ? '正解！ ' : '× ') + esc(fb.msg);
+  if (fb) msg = (fb.ok ? `正解！<span class="pts">${fb.pts}点・${(fb.ms / 1000).toFixed(1)}秒</span> ` : '× ') + esc(fb.msg);
   view.innerHTML = `
     <div class="qtop">
       <a class="quit" href="#/">✕ やめる</a>
@@ -219,6 +258,18 @@ function render() {
 }
 
 /**
+ * 前回との差の表示（▲▼）を作る．
+ * @param {number} d 差
+ * @param {string} unit 単位
+ * @returns {string} HTML 文字列
+ */
+function diffTag(d, unit) {
+  if (d > 0) return `<span class="up">▲${d}${unit}</span>`;
+  if (d < 0) return `<span class="down">▼${-d}${unit}</span>`;
+  return `±0${unit}`;
+}
+
+/**
  * 結果画面を描画する（正答率，平均回答時間，直近5回の平均との比較，間違えた問題）．
  * @param {object} r 終了したラウンド
  * @returns {void}
@@ -226,20 +277,28 @@ function render() {
 function renderResult(r) {
   const a = r.n ? r.correct / r.n : 0;
   const avg = r.n ? (r.ms / r.n / 1000).toFixed(1) : '—';
+  const sc = r.n ? Math.round(r.pts / r.n) : 0;
+  const rank = rankOf(sc);
   const prev = state.rounds.filter(x => x.mode === r.mode).slice(-6, -1);
   const pn = prev.reduce((s, x) => s + x.n, 0);
   const prevAcc = pn ? prev.reduce((s, x) => s + x.c, 0) / pn : null;
+  const prevSc = prev.filter(x => typeof x.sc === 'number');
   let cmp = '';
   if (prevAcc != null) {
-    const d = Math.round((a - prevAcc) * 100);
-    const sign = d > 0 ? `<span class="up">▲${d}pt</span>` : d < 0 ? `<span class="down">▼${-d}pt</span>` : '±0pt';
-    cmp = `<div class="muted" style="margin-top:6px">直近${prev.length}回の平均 ${pct(prevAcc)}　${sign}</div>`;
+    cmp = `<div class="muted" style="margin-top:6px">直近${prev.length}回の平均：正答率 ${pct(prevAcc)} ${diffTag(Math.round((a - prevAcc) * 100), 'pt')}`;
+    if (prevSc.length) {
+      const ps = prevSc.reduce((s, x) => s + x.sc, 0) / prevSc.length;
+      cmp += `　スコア ${Math.round(ps)} ${diffTag(Math.round(sc - ps), '点')}`;
+    }
+    cmp += '</div>';
   }
   let h = `<div class="card" style="text-align:center">
     <div class="muted">${esc(r.def.name)} の結果</div>
     ${r.assist ? `<div class="assist-tag">🔰 サポートあり：${esc(r.assist)}</div>` : ''}
-    <div class="big" style="color:${accColor(a)}">${pct(a)}</div>
-    <div class="muted">${r.correct} / ${r.n} 問正解 ・ 平均 ${avg} 秒</div>${cmp}
+    <div class="scoreline"><span class="rank rank${rank}">${rank}</span><span class="big" style="color:${accColor(sc / 100)}">${sc}<small>点</small></span></div>
+    <div class="res2"><div><b style="color:${accColor(a)}">${pct(a)}</b><small>正答率（${r.correct}/${r.n}）</small></div>
+      <div><b>${avg}<small>秒</small></b><small>平均回答時間（目標 ${timeGoal(r.mode)}秒）</small></div></div>
+    <div class="muted" style="font-size:12px">スコア：正解は目標時間以内で100点，目標の3倍で50点．不正解は0点．S 90・A 75・B 60 以上</div>${cmp}
   </div>`;
   if (r.misses.length) {
     h += `<h2>間違えた問題</h2><div class="card"><ul class="list">${r.misses.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>`;

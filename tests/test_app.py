@@ -1288,3 +1288,36 @@ def test_home_favorites(page):
     page.click('.mfav[data-id="chord"]')
     assert stored(page)["settings"]["favorites"] == ["score"]
     assert page.locator("a.mode").count() == 15
+
+
+def test_score_points(page):
+    """1問の得点: 不正解0点, 目標時間以内100点, 目標の2倍で75点, 3倍以上で50点. 評価は S/A/B/C."""
+    goto(page)
+    r = page.evaluate("""async () => {
+        const q = await import('./js/quiz.js');
+        return { ng: q.questionPoints(false, 500, 3), fast: q.questionPoints(true, 2900, 3), mid: q.questionPoints(true, 6000, 3),
+                 slow: q.questionPoints(true, 9000, 3), slower: q.questionPoints(true, 30000, 3),
+                 ranks: [95, 90, 89, 75, 74, 60, 59, 0].map(q.rankOf), goal: [q.timeGoal('note'), q.timeGoal('scale'), q.timeGoal('xx')] };
+    }""")
+    assert (r["ng"], r["fast"], r["mid"], r["slow"], r["slower"]) == (0, 100, 75, 50, 50)
+    assert r["ranks"] == ["S", "S", "A", "A", "B", "B", "C", "C"]
+    assert r["goal"] == [2.5, 15, 4]
+
+
+def test_round_score(page):
+    """ラウンドの結果にスコアと評価が出て, 履歴にスコアが保存され, ホームのカードに直近のスコアが出る."""
+    goto(page)
+    set_settings(page, perRound=10, explain=False)
+    goto(page, "interval")
+    for _ in range(10):
+        answer_once(page)
+        if _ == 0:
+            assert "点・" in page.locator(".fbmsg").text_content() or page.locator(".fbmsg.ng").count() == 1
+        advance(page)
+    page.wait_for_selector(".scoreline .rank")
+    rd = stored(page)["rounds"][-1]
+    assert 0 <= rd["sc"] <= 100
+    assert page.locator(".scoreline .big").text_content() == f"{rd['sc']}点"
+    shot(page, "96_round_score", full=True)
+    goto(page)
+    assert f"直近 {rd['sc']}点" in page.locator('a.mode[href="#/interval"] .acc').text_content()
