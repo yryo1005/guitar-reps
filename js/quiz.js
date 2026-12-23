@@ -96,6 +96,15 @@ function answer(val) {
 }
 
 /**
+ * 1問以上答えたラウンドの途中で「やめる」や ⚙ を押したとき，中断の確認を出す（取り消したら移動しない）．
+ * @param {MouseEvent} e クリックイベント
+ * @returns {void}
+ */
+function confirmLeave(e) {
+  if (quiz.n > 0 && !confirm('練習を中断しますか？（ここまでの回答は記録済みです）')) e.preventDefault();
+}
+
+/**
  * 解説を表示しているときの待ち時間を，解説の長さに応じて決める（「次へ」でいつでも進める）．
  * @param {{ok:boolean, extra:string}} fb フィードバック
  * @returns {number} 待ち時間（ms）
@@ -149,6 +158,7 @@ function finish() {
  */
 export function handleClick(e) {
   if (!quiz) return false;
+  if (e.target.closest('.quit')) { confirmLeave(e); return true; }
   const hit = e.target.closest('.hit');
   if (hit) {
     const pos = { s: +hit.dataset.s, f: +hit.dataset.f };
@@ -204,7 +214,7 @@ function render() {
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
     ${v.under || ''}
     <div class="fbmsg ${fb ? (fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
-    ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
+    ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}${fb.fig || ''}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
     ${v.body || ''}`;
 }
 

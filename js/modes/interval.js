@@ -5,6 +5,8 @@ import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
 import { noteButton } from '../ui.js';
 import { NATURAL, stepGuide, stepPath } from '../assist.js';
+import { intervalFigure, shapeLines, semitoneStrip, shapeFigure } from '../figures.js';
+import { N_SHARP, N_FLAT, N_JA } from '../music.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
 import { positions } from './fret.js';
@@ -103,7 +105,6 @@ export function intervalQuality(iv) {
   } else {
     lines.push('完全5度を半音下げた音．増4度（完全4度を半音上げた音）とも呼ぶ．');
   }
-  lines.push('覚え方：R からメジャー・スケールで数えた音が「長」か「完全」．それを半音下げると，長は「短」，完全は「減」になる．');
   return lines.join('\n');
 }
 
@@ -173,7 +174,7 @@ export const interval = {
    */
   gen(lastKey) {
     const p = pickRootAndInterval('interval', lastKey);
-    return { key: String(p.iv), r: p.r, t: rand(p.groups[p.iv]), iv: p.iv };
+    return { key: String(p.iv), r: p.r, t: rand(p.groups[p.iv]), iv: p.iv, near: p.groups[p.iv] };
   },
 
   /**
@@ -183,14 +184,14 @@ export const interval = {
    * @returns {{prompt:string, board:object, body:string}} 画面の構成要素
    */
   view(q, fb) {
+    const marks = [{ s: q.r.s, f: q.r.f, cls: 'root', label: 'R' }];
+    if (fb && S().explain) {
+      for (const p of q.near || []) if (p.s !== q.t.s || p.f !== q.t.f) marks.push({ s: p.s, f: p.f, cls: 'oct', label: IV[q.iv].k });
+    }
+    marks.push({ s: q.t.s, f: q.t.f, cls: fb ? (fb.ok ? 'ok' : 'ng') : 'target', label: fb ? IV[q.iv].k : '?' });
     return {
       prompt: 'R から見た ● の度数は？',
-      board: {
-        marks: [
-          { s: q.r.s, f: q.r.f, cls: 'root', label: 'R' },
-          { s: q.t.s, f: q.t.f, cls: fb ? (fb.ok ? 'ok' : 'ng') : 'target', label: fb ? IV[q.iv].k : '?' }
-        ]
-      },
+      board: { marks },
       body: ivButtons(q.iv, fb)
     };
   },
@@ -205,8 +206,10 @@ export const interval = {
     pluck(midi(q.r.s, q.r.f));
     pluck(midi(q.t.s, q.t.f), 0.35);
     const val = +v;
-    const extra = S().explain ? intervalQuality(q.iv) + '\n' + shapeText(q.r, q.t) : '';
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra };
+    if (!S().explain) return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
+    const near = (q.near || []).length > 1 ? '\n破線の丸：R の近くにある同じ音程の別の位置．' : '';
+    const extra = `${intervalQuality(q.iv)}\n${shapeText(q.r, q.t)}\n${shapeLines(q.iv)}${near}`;
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra, fig: intervalFigure(q.iv, val) };
   },
 
   /**
@@ -266,8 +269,11 @@ export const intervalFind = {
     const same = v.s === q.r.s && v.f === q.r.f;
     const got = same ? 'R' : IV[ivBetween(rm, vm)].k;
     const ok = !same && ivBetween(rm, vm) === q.iv;
-    const extra = S().explain ? intervalQuality(q.iv) + (ok && !same ? '\n' + shapeText(q.r, v) : '') : '';
-    return { ok, val: v, got, msg: ok ? ivLabel(q.iv) : `タップしたのは ${got}．${IV[q.iv].k} は緑の位置`, extra };
+    const msg = ok ? ivLabel(q.iv) : `タップしたのは ${got}．${IV[q.iv].k} は緑の位置`;
+    if (!S().explain) return { ok, val: v, got, msg };
+    const wrong = same ? null : ivBetween(rm, vm);
+    const extra = intervalQuality(q.iv) + (ok ? '\n' + shapeText(q.r, v) : '') + '\n' + shapeLines(q.iv);
+    return { ok, val: v, got, msg, extra, fig: intervalFigure(q.iv, wrong) };
   },
 
   /**
@@ -337,7 +343,8 @@ export const ear = {
   judge(q, v) {
     this.play(q);
     const val = +v;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: S().explain ? earExplain(q.iv, val) : '' };
+    if (!S().explain) return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: earExplain(q.iv, val) + '\n' + shapeLines(q.iv), fig: intervalFigure(q.iv, val) };
   },
 
   /**
@@ -399,6 +406,16 @@ export function intervalTarget(root, iv, dir) {
 }
 
 /**
+ * 白鍵と同じ高さになる綴り（E♯，B♯，C♭，F♭）か．練習では分かりにくいため出題しない．
+ * @param {number} li 文字の番号（0=C 〜 6=B）
+ * @param {number} acc 変化記号（-1, 0, +1）
+ * @returns {boolean} 該当すれば true
+ */
+function rareSpelling(li, acc) {
+  return (acc > 0 && (li === 2 || li === 6)) || (acc < 0 && (li === 0 || li === 3));
+}
+
+/**
  * 出題の項目キー（向きと音程）に合う基準の音を選ぶ．
  * @param {number} iv 音程
  * @param {number} dir 向き
@@ -408,7 +425,7 @@ function pickRoot(iv, dir) {
   const natural = S().naturalOnly;
   const ok = ROOTS.filter(r => {
     const t = intervalTarget(r, iv, dir);
-    if (Math.abs(t.acc) > 1) return false;
+    if (Math.abs(t.acc) > 1 || rareSpelling(t.li, t.acc)) return false;
     return !natural || (r[1] === 0 && t.acc === 0);
   });
   return ok.length ? rand(ok) : null;
@@ -473,7 +490,29 @@ export const intervalNote = {
     pluck(base);
     pluck(base + q.dir * q.iv, 0.5);
     const val = +v;
-    return { ok: val === q.t.pc, val, msg: this.miss(q), extra: S().explain ? this.explain(q) : '' };
+    if (!S().explain) return { ok: val === q.t.pc, val, msg: this.miss(q) };
+    return { ok: val === q.t.pc, val, msg: this.miss(q), extra: this.explain(q), fig: this.figure(q, val) };
+  },
+
+  /**
+   * 回答後の図（下の音から上の音までの半音の帯に音名を並べたものと，指板の形）を作る．
+   * 下へ数える問題は，答え（左端）から上へ数えた形で描く．
+   * @param {object} q 問題
+   * @param {number} val 選んだピッチクラス
+   * @returns {string} HTML 文字列
+   */
+  figure(q, val) {
+    const low = q.dir > 0 ? q.t.rootPc : q.t.pc;
+    const flat = q.root[1] < 0 || q.t.acc < 0;
+    const names = S().naming === 'ja' ? N_JA : flat ? N_FLAT : N_SHARP;
+    const bottom = [...Array(13).keys()].map(i => names[(low + i) % 12]);
+    bottom[0] = q.dir > 0 ? spell(q.root[0], q.root[1]) : spell(q.t.li, q.t.acc);
+    bottom[q.iv] = q.dir > 0 ? spell(q.t.li, q.t.acc) : spell(q.root[0], q.root[1]);
+    const marks = { 0: q.dir > 0 ? 'root' : 'ok', [q.iv]: q.dir > 0 ? 'ok' : 'root' };
+    const wrongSemi = (val - low + 12) % 12;
+    if (val !== q.t.pc && wrongSemi !== 0 && wrongSemi !== q.iv) marks[wrongSemi] = 'ng';
+    const caption = q.dir > 0 ? '' : `下へ数える問題は，答えの ${spell(q.t.li, q.t.acc)}（左端）から上へ数えた形になる．`;
+    return semitoneStrip({ marks, bottom, span: [0, q.iv], caption }) + shapeFigure(q.iv);
   },
 
   /**
@@ -491,6 +530,7 @@ export const intervalNote = {
     const fix = ans === natural ? `${natural} のまま` : `${natural} を${q.t.acc > 0 ? '♯' : '♭'}にして ${ans}`;
     lines.push(`半音を数える：${root} から${word}へ半音${q.iv}個 → ${fix}`);
     lines.push(intervalQuality(q.iv).split('\n')[1]);
+    lines.push(shapeLines(q.iv).split('\n')[0]);
     return lines.join('\n');
   },
 

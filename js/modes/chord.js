@@ -9,6 +9,7 @@ import { strum, pluck } from '../audio.js';
 import { wpick, rand, shuffle } from '../pick.js';
 import { noteName, noteButton } from '../ui.js';
 import { allowedChordTypes, chordHintOn, chordFormula, chordTonesText, chordAssistLabel } from '../assist.js';
+import { chordFigure } from '../figures.js';
 
 /** フォーム内の度数モードで並べる度数ボタン（半音数）． */
 const FORM_DEGS = [0, 3, 4, 6, 7, 10, 11];
@@ -129,7 +130,7 @@ export const chord = {
   judge(q, v) {
     strum(voicingMidis(q.v));
     return { ok: v === q.ans, val: v, msg: `${nameOf(q.ans)}（${CHORD_TYPES[q.v.type].ja}，${q.v.form}型）`,
-      extra: chordTonesText(q.v.rootPc, q.v.type, nameOf(q.ans)) };
+      extra: chordTonesText(q.v.rootPc, q.v.type, nameOf(q.ans)), fig: S().explain ? chordFigure(q.v.type) : '' };
   },
 
   /**
@@ -206,7 +207,7 @@ export const chordTones = {
     const a = [...q.answer].sort((x, y) => x - y).join(',');
     const b = [...v].sort((x, y) => x - y).join(',');
     const extra = S().explain && CHORD_FEEL[q.type] ? `${chordName(q.pc, q.type)} の聞こえ方：${CHORD_FEEL[q.type]}` : '';
-    return { ok: a === b, val: v, msg: `${chordName(q.pc, q.type)} = ${this.answerText(q)}`, extra };
+    return { ok: a === b, val: v, msg: `${chordName(q.pc, q.type)} = ${this.answerText(q)}`, extra, fig: extra ? chordFigure(q.type) : '' };
   },
 
   /**
@@ -286,7 +287,7 @@ export const chordDegree = {
     pluck(midi(q.t.s, q.t.f), 0.5);
     const val = +v;
     return { ok: val === q.t.semi, val, msg: `${q.t.s}弦の音は ${DEG[q.t.semi]}`,
-      extra: chordTonesText(q.v.rootPc, q.v.type, chordName(q.v.rootPc, q.v.type)) };
+      extra: chordTonesText(q.v.rootPc, q.v.type, chordName(q.v.rootPc, q.v.type)), fig: S().explain ? chordFigure(q.v.type) : '' };
   },
 
   /**

@@ -979,7 +979,7 @@ def test_interval_explain(page):
         answer_once(page)
         page.wait_for_selector(".explain")
         text = page.locator(".explain").text_content()
-        assert "半音" in text and "覚え方" in text, text
+        assert "半音" in text and "覚えやすい形" in text, text
         if mode == "interval":
             assert "形：R から" in text, text
             shot(page, "91_interval_explain")
@@ -1062,3 +1062,83 @@ def test_sound_feel_explain(page):
         answer_once(page)
         page.wait_for_selector(".explain")
         assert "聞こえ方：" in page.locator(".explain").text_content(), mode
+
+
+def test_explain_layout_and_figures(page):
+    """解説の「次へ」は文章の下に全幅で置かれ, 度数とコードの解説には図（半音の帯, 指板の形）が付く."""
+    goto(page)
+    set_settings(page, explain=True)
+    for mode in ("interval", "interval-find", "interval-note", "ear"):
+        goto(page, mode)
+        answer_once(page)
+        page.wait_for_selector(".explain")
+        assert page.locator(".explain svg.fig.strip").count() == 1, mode
+        assert page.locator(".explain svg.fig.shapes").count() == 1, mode
+        assert "覚えやすい形" in page.locator(".explain").text_content(), mode
+        ex = page.locator(".explain").bounding_box()
+        nx = page.locator(".explain .next").bounding_box()
+        assert nx["width"] > ex["width"] * 0.8 and nx["y"] > ex["y"] + ex["height"] / 2, mode
+        if mode == "interval":
+            shot(page, "94_interval_figures", full=True)
+    goto(page, "chord")
+    answer_once(page)
+    page.wait_for_selector(".explain svg.fig.strip")
+    assert page.locator("svg.fig.strip .cell.tone").count() >= 2
+
+
+def test_interval_shapes(page):
+    """覚えやすい形: k 本高い弦のフレット差は「半音数 − 5k」（P5 は1本高い弦の2F先, 2本高い弦の3F手前）."""
+    goto(page)
+    r = page.evaluate("""async () => {
+        const m = await import('./js/figures.js');
+        return { p5: m.intervalShapes(7), p4: m.intervalShapes(5), o: m.intervalShapes(0), m2: m.intervalShapes(1),
+                 w: m.shapeWords({k: 1, df: 2}), w0: m.shapeWords({k: 0, df: 3}), w2: m.shapeWords({k: 2, df: -3}) };
+    }""")
+    assert r["p5"] == [{"k": 1, "df": 2}, {"k": 2, "df": -3}]
+    assert {"k": 1, "df": 0} in r["p4"] and {"k": 0, "df": 5} in r["p4"]
+    assert r["o"] == [{"k": 2, "df": 2}]
+    assert r["m2"][0] == {"k": 0, "df": 1}
+    assert r["w"] == "1本高い弦の2F先（n弦mF → n−1弦m+2F）"
+    assert r["w0"] == "同じ弦の3F先（n弦mF → n弦m+3F）"
+    assert r["w2"] == "2本高い弦の3F手前（n弦mF → n−2弦m−3F）"
+
+
+def test_quit_confirm(page):
+    """1問以上答えた後の「やめる」は確認を出し, 取り消すと練習を続ける. 0問のときは確認しない."""
+    goto(page, "interval")
+    msgs = []
+    page.once("dialog", lambda d: (msgs.append(d.message), d.dismiss()))
+    page.click(".quit:not(.gear)")
+    assert not msgs and page.locator(".stats3").count() == 1
+    goto(page, "interval")
+    answer_once(page)
+    page.once("dialog", lambda d: (msgs.append(d.message), d.dismiss()))
+    page.click(".quit.gear")
+    assert msgs and "中断" in msgs[0]
+    assert page.locator(".qtop").count() == 1
+    page.once("dialog", lambda d: d.accept())
+    page.click(".quit:not(.gear)")
+    page.wait_for_selector(".stats3")
+
+
+def test_home_override_tag(page):
+    """個別の設定があるモードのカードに, 共通と違う項目が表示される."""
+    goto(page)
+    set_settings(page, modes={"note": {"strings": [5, 6], "min": 0, "max": 7, "naturalOnly": True}})
+    goto(page)
+    tag = page.locator('a.mode[href="#/note"] small.own').text_content()
+    assert tag == "● 6・5弦・開放〜7F・幹音のみ"
+    assert page.locator('a.mode[href="#/find"] small.own').count() == 0
+    assert "そのモードの設定が優先" in page.locator("p.muted").last.text_content()
+
+
+def test_interval_note_no_rare_spelling(page):
+    """度数で音名: E♯, B♯, C♭, F♭ が答えになる問題は出題しない."""
+    goto(page)
+    bad = page.evaluate("""async () => {
+        const m = await import('./js/modes/interval.js');
+        const out = [];
+        for (let i = 0; i < 400; i++) { const q = m.intervalNote.gen(null); out.push(m.intervalNote.miss(q)); }
+        return out.filter(t => /→ (E♯|B♯|C♭|F♭)$/.test(t));
+    }""")
+    assert bad == []
