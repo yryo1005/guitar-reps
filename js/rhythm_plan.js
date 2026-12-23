@@ -23,6 +23,10 @@ export const DRILL_BARS = 2;
 export const DRILL_GAP = 1.2;
 /** 判定の窓（目標時刻の前後）の上限（秒）． */
 const MAX_WIN = 0.18;
+/** タイの離す判定を待つ時間（離す時刻の後，秒）．これを過ぎても押していれば離し遅れとする． */
+export const REL_WIN = 0.3;
+/** 最後の小節の後，終わりの合図（次の小節の1拍目）から結果画面へ移るまでの時間（秒）． */
+export const END_HOLD = 0.8;
 /** BPM の設定範囲． */
 export const BPM_LIMIT = [40, 200];
 
@@ -105,23 +109,49 @@ function handTargets(seg, si, hand, offs) {
 }
 
 /**
- * リズム譜の音符ごとの目標時刻を1問ぶん作る．判定の窓は前後の音符との間隔の半分（上限あり）．
+ * リズム譜の音符を時刻順に並べる（休符を除く．小節をまたいでタイをたどるため）．
  * @param {object} seg 問題（start, spb, score）
  * @param {number} si 問題の番号
- * @returns {object[]} 目標の配列（key は譜面の音符の識別子 '問題-小節-添字'）
+ * @returns {{t:number, end:number, key:string, it:object}[]} 音符の配列（t は叩く時刻，end は音符の終わりの時刻）
+ */
+function scoreNotes(seg, si) {
+  const out = [];
+  const at = (b, pos) => seg.start + (COUNT_IN + b * 4 + pos / 4) * seg.spb;
+  seg.score.forEach((items, b) => items.forEach((it, i) => {
+    if (!it.rest) out.push({ t: at(b, it.pos), end: at(b, it.pos + it.dur), key: `${si}-${b}-${i}`, it });
+  }));
+  return out;
+}
+
+/**
+ * リズム譜の目標を1問ぶん作る．叩く目標（タイで続く音符を除く）の判定の窓は，前後の叩く音符との間隔の半分（上限あり）．
+ * タイでつながる音符は，最初の音符の目標に離す目標（rel）を付ける．離す時刻はつながった最後の音符の終わりである．
+ * @param {object} seg 問題（start, spb, score）
+ * @param {number} si 問題の番号
+ * @returns {{targets:object[], releases:object[]}} 叩く目標（key は譜面の音符の識別子 '問題-小節-添字'）と離す目標
  */
 function scoreTargets(seg, si) {
+  const notes = scoreNotes(seg, si);
   const out = [];
-  seg.score.forEach((items, b) => items.forEach((it, i) => {
-    if (it.rest) return;
-    out.push({ t: seg.start + (COUNT_IN + b * 4 + it.pos / 4) * seg.spb, d: null, hand: 'R', seg: si, key: `${si}-${b}-${i}` });
-  }));
+  const releases = [];
+  notes.forEach((n, k) => {
+    if (n.it.cont) return;
+    const tg = { t: n.t, d: null, hand: 'R', seg: si, key: n.key };
+    if (n.it.tie) {
+      let j = k;
+      const keys = [];
+      while (notes[j].it.tie && j + 1 < notes.length) { j++; keys.push(notes[j].key); }
+      tg.rel = { t: notes[j].end, d: null, hand: 'R', seg: si, keys };
+      releases.push(tg.rel);
+    }
+    out.push(tg);
+  });
   out.forEach((tg, k) => {
     const prev = k > 0 ? tg.t - out[k - 1].t : Infinity;
     const next = k < out.length - 1 ? out[k + 1].t - tg.t : Infinity;
     tg.win = Math.min(MAX_WIN, Math.min(prev, next, seg.spb) * 0.5);
   });
-  return out;
+  return { targets: out, releases };
 }
 
 /**
@@ -140,12 +170,14 @@ function scoreTargets(seg, si) {
  * @param {string} o.rClick 'always'（ずっと鳴らす）か 'countin'（カウントインだけ）
  * @param {number} [o.rLevel] リズム譜の難しさ（1〜3）
  * @param {function(): number} [rnd] 乱数関数
- * @returns {{segs:object[], targets:object[], clicks:{t:number, accent:boolean, vol:number}[], end:number}}
- *   問題（start, playStart, end, bpm, spb, pat, beats），目標（時刻順），クリック，終了時刻
+ * @returns {{segs:object[], targets:object[], releases:object[], clicks:{t:number, accent:boolean, vol:number}[], end:number}}
+ *   問題（start, playStart, end, bpm, spb, pat, beats），叩く目標（時刻順），タイの離す目標（時刻順），クリック，終了時刻．
+ *   最後の問題の後，次の小節の1拍目に終わりの合図のクリックを鳴らし，END_HOLD 秒後に終える．
  */
 export function buildPlan(o, rnd = Math.random) {
   const segs = [];
   const targets = [];
+  const releases = [];
   const clicks = [];
   let t = o.t0;
   segmentSpecs(o, rnd).forEach((sp, si) => {
@@ -154,7 +186,9 @@ export function buildPlan(o, rnd = Math.random) {
     segs.push(seg);
     if (sp.pat === 'score') {
       seg.score = generateScore(sp.beats / 4, o.rLevel || 1, rnd);
-      targets.push(...scoreTargets(seg, si));
+      const st = scoreTargets(seg, si);
+      targets.push(...st.targets);
+      releases.push(...st.releases);
     } else targets.push(...handTargets(seg, si, 'R', PATTERNS[sp.pat].offs));
     if (o.hands) targets.push(...handTargets(seg, si, 'L', PATTERNS.q.offs));
     for (let b = 0; b < COUNT_IN + sp.beats; b++) {
@@ -164,7 +198,11 @@ export function buildPlan(o, rnd = Math.random) {
     t = seg.end + (o.tempo === 'drill' ? DRILL_GAP : 0);
   });
   targets.sort((a, b) => a.t - b.t);
-  return { segs, targets, clicks, end: segs[segs.length - 1].end + 0.25 };
+  releases.sort((a, b) => a.t - b.t);
+  const last = segs[segs.length - 1].end;
+  clicks.push({ t: last, accent: true, vol: 1, fin: true });
+  const lastRel = releases.length ? releases[releases.length - 1].t + REL_WIN : 0;
+  return { segs, targets, releases, clicks, end: Math.max(last + END_HOLD, lastRel + 0.05) };
 }
 
 /**

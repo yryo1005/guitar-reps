@@ -551,8 +551,8 @@ def test_rhythm_plan(page):
     assert "q" not in res["pats"] and all(a != b for a, b in zip(res["pats"], res["pats"][1:]))
     assert res["gaps"] == [1.2] * 7
     assert res["left"] == [8] * 8
-    assert res["clicks"] == 8 * 4 and res["sorted"]
-    assert res["fixed"] == [1, 32, 20, True]
+    assert res["clicks"] == 8 * 4 + 1 and res["sorted"]          # +1 は終わりの合図
+    assert res["fixed"] == [1, 32, 21, True]
 
 
 def test_rhythm_hands_drill(page):
@@ -593,7 +593,7 @@ def test_rhythm_hands_drill(page):
     assert r["hands"]["L"]["n"] == 32 and r["hands"]["L"]["perfect"] == 32 and abs(r["hands"]["L"]["mean"] - 10) < 1
     assert r["hands"]["R"]["n"] == 32 and r["hands"]["R"]["good"] == 32 and abs(r["hands"]["R"]["mean"] - 40) < 1
     goto(page)
-    assert "両手" in page.locator('a[href="#/rhythm"]').text_content()
+    assert "両手" in page.locator('a.mode[href="#/rhythm"]').text_content()
     goto(page, "progress")
     assert page.locator("svg.tchart").count() == 1
 
@@ -641,14 +641,15 @@ def test_rhythm_score_session(page):
             const r = await import('./js/rhythm.js');
             const s = r.currentSession();
             s.targets.slice(0, -2).forEach(tg => r.onTap({audioTime: tg.t + 0.005}, 'R'));
-            return s.targets.length;
+            return [s.targets.length, s.releases.reduce((a, rel) => a + rel.keys.length, 0)];
         }"""
     )
+    n, conts = n
     assert page.locator(".scorebox .nt.perfect").count() >= 1
     shot(page, "37_rhythm_score_play")
     page.wait_for_selector("text=譜面の結果", timeout=20000)
     assert page.locator(".scorebox.result .nt.perfect").count() == n - 2
-    assert page.locator(".scorebox.result .nt.miss").count() == 2
+    assert page.locator(".scorebox.result .nt.miss").count() == 2 + conts   # タイで続く音符は離していないので miss
     shot(page, "38_rhythm_score_result", full=True)
     r = stored(page)["rhythm"][-1]
     assert r["pattern"] == "score" and r["level"] == 3 and r["n"] == n and r["perfect"] == n - 2
@@ -1142,3 +1143,102 @@ def test_interval_note_no_rare_spelling(page):
         return out.filter(t => /→ (E♯|B♯|C♭|F♭)$/.test(t));
     }""")
     assert bad == []
+
+
+def test_notation_ties(page):
+    """リズム譜のタイ: 初級には無く, 中級は小節内, 上級は小節線をまたぐタイも出る. タイの次は必ずタイで続く音符."""
+    goto(page)
+    res = page.evaluate("""async () => {
+        const n = await import('./js/notation.js');
+        let x = 0.61;
+        const rnd = () => (x = (x * 9301 + 0.49297) % 1);
+        const out = {};
+        for (const lv of [1, 2, 3]) {
+            const bars = n.generateScore(200, lv, rnd);
+            const flat = bars.flat();
+            out[lv] = {
+                ties: flat.filter(it => it.tie).length,
+                barTies: bars.filter((b, i) => i > 0 && b[0].cont).length,
+                paired: flat.every((it, i) => !it.tie || (flat[i + 1] && flat[i + 1].cont)),
+                taps: Math.min(...bars.map(b => b.filter(it => !it.rest && !it.cont).length)),
+            };
+        }
+        out.svg = (n.scoreSvg([[{pos: 0, dur: 4, tie: true}, {pos: 4, dur: 2, cont: true}, {pos: 6, dur: 2}, {pos: 8, dur: 8, tie: true}],
+                               [{pos: 0, dur: 16, cont: true}]]).match(/class="tie"/g) || []).length;
+        return out;
+    }""")
+    assert res["1"]["ties"] == 0
+    assert res["2"]["ties"] > 0 and res["2"]["barTies"] == 0
+    assert res["3"]["barTies"] > 0
+    assert all(res[lv]["paired"] and res[lv]["taps"] >= 2 for lv in ("1", "2", "3")), res
+    assert res["svg"] == 3     # 小節内の弧, 段の右端へ向かう弧, 次の段の左端からの弧
+
+
+def test_rhythm_plan_ties(page):
+    """タイの離す目標: 時刻はつながった最後の音符の終わり. 終わりの合図は最後の小節の次の1拍目で, その後に終了する."""
+    goto(page)
+    res = page.evaluate("""async () => {
+        const p = await import('./js/rhythm_plan.js');
+        let x = 0.21;
+        const rnd = () => (x = (x * 9301 + 0.49297) % 1);
+        const plan = p.buildPlan({t0: 0, hands: false, tempo: 'fixed', bpm: 120, bars: 16, pattern: 'score', rLevel: 3, rClick: 'always'}, rnd);
+        const sg = plan.segs[0];
+        const chk = plan.targets.filter(t => t.rel).map(t => {
+            const [si, b, i] = t.key.split('-').map(Number);
+            let bb = b, ii = i, it = sg.score[bb][ii];
+            while (it.tie) { ii++; if (ii >= sg.score[bb].length) { bb++; ii = 0; } it = sg.score[bb][ii]; }
+            const end = sg.start + (p.COUNT_IN + bb * 4 + (it.pos + it.dur) / 4) * sg.spb;
+            return Math.abs(end - t.rel.t) < 1e-9 && t.rel.keys[t.rel.keys.length - 1] === `${si}-${bb}-${ii}`;
+        });
+        const fin = plan.clicks.filter(c => c.fin);
+        return { n: chk.length, ok: chk.every(Boolean), conts: plan.targets.some(t => t.key && sg.score[t.key.split('-')[1]][t.key.split('-')[2]].cont),
+                 fin: fin.map(c => c.t), segEnd: sg.end, end: plan.end, rels: plan.releases.length };
+    }""")
+    assert res["n"] > 0 and res["ok"] and res["rels"] == res["n"]
+    assert not res["conts"]                    # タイで続く音符は叩く目標にしない
+    assert res["fin"] == [res["segEnd"]]
+    assert res["end"] >= res["segEnd"] + 0.8 - 1e-9
+
+
+def test_rhythm_tie_hold(page):
+    """タイの長押し: 正しく離すと OK, 早く離すと Miss. 結果にタイの長押しの集計が出て保存される."""
+    goto(page)
+    set_settings(page, pattern="score", rLevel=2, rTempo="fixed", bars=8, bpm=200, rHands=False, rClick="always")
+    for _ in range(6):
+        goto(page, "score")
+        page.click('[data-act="rstart"]')
+        page.wait_for_selector(".scorebox svg.score")
+        n = page.evaluate("async () => (await import('./js/rhythm.js')).currentSession().releases.length")
+        if n >= 2:
+            break
+    assert n >= 2
+    page.evaluate(
+        """async () => {
+            const r = await import('./js/rhythm.js');
+            const s = r.currentSession();
+            let k = 0;
+            for (const tg of s.targets) {
+                r.onTap({audioTime: tg.t + 0.005}, 'R');
+                if (!tg.rel) continue;
+                r.onRelease({audioTime: k++ === 0 ? tg.rel.t - 0.3 : tg.rel.t + 0.02}, 'R');
+            }
+        }"""
+    )
+    page.wait_for_selector("text=譜面の結果", timeout=30000)
+    assert f"0 / {n}" not in page.locator(".tieres").text_content()
+    assert f"{n - 1} / {n}" in page.locator(".tieres").text_content()
+    r = stored(page)["rhythm"][-1]
+    assert r["ties"] == {"n": n, "ok": n - 1}
+    assert r["perfect"] == r["n"]               # 叩くタイミングの集計には離す判定を含めない
+
+
+def test_home_gears(page):
+    """ホームの各カードに ⚙ があり, 出題モードはそのモードの設定, リズムは準備画面を開く."""
+    goto(page)
+    assert page.locator(".modewrap .mgear").count() == 15
+    page.click('.mgear[href="#/settings?m=chord"]')
+    page.wait_for_selector(".scopetitle")
+    assert "コード名当て の設定" in page.locator(".scopetitle").text_content()
+    goto(page)
+    assert page.locator('.mgear[href="#/score"]').count() == 1
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390

@@ -99,6 +99,29 @@ export function click(time, accent, vol = 1) {
 }
 
 /**
+ * 練習の終わりの合図（短い2音の上行）を指定時刻に予約する．
+ * @param {number} time 鳴らす AudioContext 時刻（秒）
+ * @returns {void}
+ */
+export function endChime(time) {
+  const ac = getCtx();
+  if (!ac) return;
+  [[1319, 0], [1760, 0.09]].forEach(([f, dt]) => {
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, time + dt);
+    g.gain.exponentialRampToValueAtTime(0.45, time + dt + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + dt + 0.35);
+    o.connect(g);
+    g.connect(ac.destination);
+    o.start(time + dt);
+    o.stop(time + dt + 0.4);
+  });
+}
+
+/**
  * 入力イベントの発生時刻を「スピーカーから聞こえている音の AudioContext 時刻」に換算する．
  * getOutputTimestamp() が使える場合は出力遅延を含めて対応付け，使えない場合は
  * currentTime から出力遅延を差し引いて近似する．

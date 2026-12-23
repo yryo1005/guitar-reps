@@ -335,3 +335,17 @@ svg.shapes .md.ok circle { fill: var(--ok); }
 svg.shapes .md text { fill: #111; font-size: 9px; font-weight: 700; }
 svg.shapes .mc { fill: var(--sub); font-size: 10px; }
 .mode .tx small.own { color: var(--accent); display: block; margin-top: 3px; }
+/* タイの長押し */
+.pad.hold { background: #1f3b2f; border-color: var(--ok); }
+.pad.hold::after { content: '押し続ける'; position: absolute; bottom: 8px; left: 0; right: 0; font-size: 12px; color: var(--ok); letter-spacing: 0; font-weight: 600; }
+svg.score .tie { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.pad { position: relative; }
+.tieres { font-size: 13px; margin: 8px 0 4px; }
+/* ホームのカードの設定 ⚙ */
+.modewrap { position: relative; }
+.modewrap .card.mode { padding-right: 50px; }
+.mgear {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 19px; text-decoration: none; border-radius: 12px;
+}
+.mgear:active { background: var(--card2); }

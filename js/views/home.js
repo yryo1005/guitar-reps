@@ -34,6 +34,17 @@ export function overrideSummary(id) {
 }
 
 /**
+ * カードの右に設定の ⚙ を付ける（カードと ⚙ は別のリンク）．
+ * @param {string} card カードの HTML
+ * @param {string} href ⚙ のリンク先
+ * @param {string} name モード名（読み上げ用）
+ * @returns {string} HTML 文字列
+ */
+function withGear(card, href, name) {
+  return `<div class="modewrap">${card}<a class="mgear" href="${href}" aria-label="${esc(name)}の設定">⚙</a></div>`;
+}
+
+/**
  * 出題形式モードのカードを作る．
  * @param {object} m モード定義
  * @returns {string} HTML 文字列
@@ -41,11 +52,11 @@ export function overrideSummary(id) {
 function quizCard(m) {
   const t = sumTable(state.stats[m.id] || {});
   const own = overrideSummary(m.id);
-  return `<a class="card mode" href="#/${m.id}">
+  return withGear(`<a class="card mode" href="#/${m.id}">
     <div class="ic">${m.ic}</div>
     <div class="tx"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small>${own ? `<small class="own">● ${esc(own)}</small>` : ''}</div>
     <div class="acc"><b>${t.a ? pct(t.c / t.a) : '—'}</b>${t.a}問</div>
-  </a>`;
+  </a>`, `#/settings?m=${m.id}`, m.name);
 }
 
 /**
@@ -55,11 +66,11 @@ function quizCard(m) {
 function scoreCard() {
   const last = state.rhythm.filter(r => r.pattern === 'score').slice(-1)[0];
   const right = last ? `<b>${Math.round(last.mean)}ms</b>${esc(LEVELS[last.level] || '')} ${last.drill ? `${last.bpmMin}〜${last.bpmMax}` : last.bpm}` : '<b>—</b>未実施';
-  return `<a class="card mode" href="#/score">
+  return withGear(`<a class="card mode" href="#/score">
     <div class="ic">${SCORE_INFO.ic}</div>
     <div class="tx"><b>${SCORE_INFO.name}</b><small>${esc(SCORE_INFO.desc)}</small></div>
     <div class="acc" title="${last ? esc(lagText(last.mean)) : ''}">${right}</div>
-  </a>`;
+  </a>`, '#/score', SCORE_INFO.name);
 }
 
 /**
@@ -71,11 +82,11 @@ function rhythmCard() {
   const right = last
     ? `<b>${Math.round(last.mean)}ms</b>${last.hands ? '両手 ' : ''}${esc(PATTERNS[last.pattern] ? PATTERNS[last.pattern].short : 'ランダム')} ${last.drill ? `${last.bpmMin}〜${last.bpmMax}` : last.bpm}`
     : '<b>—</b>未実施';
-  return `<a class="card mode" href="#/rhythm">
+  return withGear(`<a class="card mode" href="#/rhythm">
     <div class="ic">${RHYTHM_INFO.ic}</div>
     <div class="tx"><b>${RHYTHM_INFO.name}</b><small>${esc(RHYTHM_INFO.desc)}</small></div>
     <div class="acc" title="${last ? esc(lagText(last.mean)) : ''}">${right}</div>
-  </a>`;
+  </a>`, '#/rhythm', RHYTHM_INFO.name);
 }
 
 /**

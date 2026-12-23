@@ -9,7 +9,8 @@ export const LEVELS = { 1: '初級', 2: '中級', 3: '上級' };
 /**
  * リズムの型．len は長さ（16分単位），items は型の中の音符・休符（pos は型の先頭からの位置），
  * lv はこの型が出る最低の難しさ，w は選ばれやすさ．
- * @type {Object<string, {len:number, lv:number, w:number, items:{pos:number, dur:number, rest?:boolean, dot?:boolean}[]}>}
+ * tie は次の音符とタイでつながる音符，cont はタイで前の音符から続く音符（叩かずに押し続ける）．
+ * @type {Object<string, {len:number, lv:number, w:number, items:{pos:number, dur:number, rest?:boolean, dot?:boolean, tie?:boolean, cont?:boolean}[]}>}
  */
 export const CELLS = {
   q: { len: 4, lv: 1, w: 5, items: [{ pos: 0, dur: 4 }] },
@@ -24,8 +25,15 @@ export const CELLS = {
   ess: { len: 4, lv: 3, w: 2, items: [{ pos: 0, dur: 2 }, { pos: 2, dur: 1 }, { pos: 3, dur: 1 }] },
   sse: { len: 4, lv: 3, w: 2, items: [{ pos: 0, dur: 1 }, { pos: 1, dur: 1 }, { pos: 2, dur: 2 }] },
   des: { len: 4, lv: 3, w: 1.5, items: [{ pos: 0, dur: 3, dot: true }, { pos: 3, dur: 1 }] },
-  ses: { len: 4, lv: 3, w: 1, items: [{ pos: 0, dur: 1 }, { pos: 1, dur: 2 }, { pos: 3, dur: 1 }] }
+  ses: { len: 4, lv: 3, w: 1, items: [{ pos: 0, dur: 1 }, { pos: 1, dur: 2 }, { pos: 3, dur: 1 }] },
+  qte: { len: 8, lv: 2, w: 1.5, items: [{ pos: 0, dur: 4, tie: true }, { pos: 4, dur: 2, cont: true }, { pos: 6, dur: 2 }] },
+  ete: { len: 8, lv: 2, w: 1.5, items: [{ pos: 0, dur: 2 }, { pos: 2, dur: 2, tie: true }, { pos: 4, dur: 2, cont: true }, { pos: 6, dur: 2 }] },
+  qts: { len: 8, lv: 3, w: 1, items: [{ pos: 0, dur: 4, tie: true }, { pos: 4, dur: 1, cont: true }, { pos: 5, dur: 1 }, { pos: 6, dur: 2 }] },
+  ets: { len: 8, lv: 3, w: 1, items: [{ pos: 0, dur: 2 }, { pos: 2, dur: 2, tie: true }, { pos: 4, dur: 1, cont: true }, { pos: 5, dur: 1 }, { pos: 6, dur: 2 }] }
 };
+
+/** 上級で，小節線をまたぐタイを付ける確率（付けられる小節の組ごと）． */
+const BAR_TIE_P = 0.35;
 
 /**
  * 小節の位置 pos から置ける型を，重み付きでランダムに選ぶ．
@@ -56,7 +64,35 @@ export function generateBar(level, rnd = Math.random) {
       for (const it of c.items) items.push({ ...it, pos: pos + it.pos });
       pos += c.len;
     }
-    if (items.filter(it => !it.rest).length >= 2) return items;
+    if (tapCount(items) >= 2) return items;
+  }
+}
+
+/**
+ * 小節の中で叩く音符（休符とタイで続く音符を除く）の数．
+ * @param {object[]} items 小節内の音符・休符
+ * @returns {number} 叩く音符の数
+ */
+function tapCount(items) {
+  return items.filter(it => !it.rest && !it.cont).length;
+}
+
+/**
+ * 小節線をまたぐタイを付ける．前の小節の最後が小節の終わりまで伸びる音符で，
+ * 次の小節の最初が1拍目の音符のとき，確率 p でつなぐ（次の小節に叩く音符が2つ以上残る場合だけ）．
+ * @param {object[][]} bars 小節の配列（書き換える）
+ * @param {number} p つなぐ確率
+ * @param {function(): number} rnd 乱数関数
+ * @returns {void}
+ */
+function addBarTies(bars, p, rnd) {
+  for (let b = 0; b + 1 < bars.length; b++) {
+    const last = bars[b][bars[b].length - 1];
+    const first = bars[b + 1][0];
+    if (last.rest || last.pos + last.dur !== 16 || first.rest || first.cont || first.pos !== 0) continue;
+    if (tapCount(bars[b + 1]) < 3 || rnd() >= p) continue;
+    last.tie = true;
+    first.cont = true;
   }
 }
 
@@ -68,7 +104,9 @@ export function generateBar(level, rnd = Math.random) {
  * @returns {object[][]} 小節の配列（各小節は generateBar() の戻り値）
  */
 export function generateScore(nBars, level, rnd = Math.random) {
-  return Array.from({ length: nBars }, () => generateBar(level, rnd));
+  const bars = Array.from({ length: nBars }, () => generateBar(level, rnd));
+  if (level >= 3) addBarTies(bars, BAR_TIE_P, rnd);
+  return bars;
 }
 
 /* ================= 描画 ================= */
@@ -171,6 +209,24 @@ function beamSvg(items, grp, y) {
 }
 
 /**
+ * タイの弧を描く（符頭の下に，下向きに膨らむ弧）．小節線をまたぐタイは段の端まで（または端から）描く．
+ * @param {object[]} items 小節内の音符・休符
+ * @param {number} y 線の y 座標
+ * @returns {string} SVG 要素の文字列
+ */
+function tieSvg(items, y) {
+  const arc = (x0, x1) => `<path class="tie" d="M${x0} ${y + 6} Q${(x0 + x1) / 2} ${y + 14} ${x1} ${y + 6}"/>`;
+  let g = '';
+  items.forEach((it, i) => {
+    if (it.cont && (i === 0 || !items[i - 1].tie)) g += arc(LEFT + 2, posX(it.pos) - 4);
+    if (!it.tie) return;
+    const next = items[i + 1];
+    g += next ? arc(posX(it.pos) + 4, posX(next.pos) - 4) : arc(posX(it.pos) + 4, SCORE_W - 6);
+  });
+  return g;
+}
+
+/**
  * 1小節を1段として描く．
  * @param {object[]} items 小節内の音符・休符
  * @param {number} top 段の上端の y 座標
@@ -186,6 +242,7 @@ function barSvg(items, top, keyOf, clsOf, label = '') {
   for (let b = 0; b < 4; b++) g += `<text class="bn" x="${posX(b * 4)}" y="${y + 22}">${b + 1}</text>`;
   if (label) g += `<text class="lb" x="${LEFT}" y="${top + 8}">${label}</text>`;
   for (const grp of beamGroups(items)) g += beamSvg(items, grp, y);
+  g += tieSvg(items, y);
   items.forEach((it, i) => { g += it.rest ? restSvg(it, y) : noteSvg(it, y, keyOf(i), clsOf(i)); });
   return g;
 }

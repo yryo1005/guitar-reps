@@ -14,7 +14,7 @@ import { setActiveMode } from './store.js';
 import { MODES } from './modes/index.js';
 import { startQuiz, stopQuiz, isActive, handleClick as quizClick } from './quiz.js';
 import {
-  renderRhythmSetup, renderCalibrate, openRhythm, handleRhythmClick, stopRhythm, isRunning, onTap
+  renderRhythmSetup, renderCalibrate, openRhythm, handleRhythmClick, stopRhythm, isRunning, onTap, onRelease
 } from './rhythm.js';
 import { renderHome } from './views/home.js';
 import { renderProgress, handleProgressClick } from './views/progress.js';
@@ -98,13 +98,25 @@ view.addEventListener('pointerdown', e => {
   const pad = e.target.closest('.pad');
   if (!pad) return;
   e.preventDefault();
+  if (pad.setPointerCapture) pad.setPointerCapture(e.pointerId);   // 指がパッドの外へずれても離した時刻を受け取る
   onTap(e, pad.dataset.hand || 'R');
 });
+for (const type of ['pointerup', 'pointercancel']) {
+  view.addEventListener(type, e => {
+    const pad = e.target.closest('.pad');
+    if (pad) onRelease(e, pad.dataset.hand || 'R');
+  });
+}
 document.addEventListener('keydown', e => {
   const hand = TAP_KEYS[e.code];
   if (!isRunning() || e.repeat || !hand) return;
   e.preventDefault();
   onTap(e, hand);
+});
+document.addEventListener('keyup', e => {
+  const hand = TAP_KEYS[e.code];
+  if (!isRunning() || !hand) return;
+  onRelease(e, hand);
 });
 document.getElementById('nav').addEventListener('click', onNavClick);
 document.getElementById('importFile').addEventListener('change', e => {

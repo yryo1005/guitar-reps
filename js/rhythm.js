@@ -4,9 +4,9 @@
  * 時刻はすべて AudioContext の時刻（秒）で扱う．進行表の計算は rhythm_plan.js にある．
  */
 import { S, save, pushRhythm, pushRound, addDay } from './store.js';
-import { getCtx, click, eventAudioTime } from './audio.js';
+import { getCtx, click, endChime, eventAudioTime } from './audio.js';
 import { esc, seg } from './ui.js';
-import { PATTERNS, COUNT_IN, DRILL_BARS, BPM_LIMIT, buildPlan, segmentAt } from './rhythm_plan.js';
+import { PATTERNS, COUNT_IN, DRILL_BARS, BPM_LIMIT, REL_WIN, buildPlan, segmentAt } from './rhythm_plan.js';
 import { LEVELS, scoreSvg, cursorAt } from './notation.js';
 
 export { PATTERNS };
@@ -190,7 +190,8 @@ export function renderRhythmSetup(el) {
   <div class="card">
     <div class="set"><label>叩く手</label>${seg('rset', 'rHands', [[false, '片手'], [true, '両手']], s.rHands)}</div>
     <div class="set col"><label>${s.rHands ? '右手の課題（左手は4分）' : '課題'}</label>${seg('rset', 'pattern', Object.entries(PATTERNS).map(([k, p]) => [k, p.name]), s.pattern)}</div>
-    ${s.pattern === 'score' ? `<div class="set"><label>譜面の難しさ</label>${seg('rset', 'rLevel', Object.entries(LEVELS), s.rLevel)}</div>` : ''}
+    ${s.pattern === 'score' ? `<div class="set"><label>譜面の難しさ</label>${seg('rset', 'rLevel', Object.entries(LEVELS), s.rLevel)}</div>
+    <p class="muted" style="margin:0 0 6px">中級からタイ（弧でつながった音符）が出る（上級は小節線をまたぐタイも）．タイは最初の音符で押し，つながった最後の音符の終わりまで押し続けて離す．</p>` : ''}
     <div class="set"><label>テンポ</label>${seg('rset', 'rTempo', [['fixed', '固定'], ['drill', '問題ごとに変える']], s.rTempo)}</div>
     ${tempoFields()}
     <div class="set"><label>クリック</label>${seg('rset', 'rClick', [['always', 'ずっと鳴らす'], ['countin', 'カウントインだけ']], s.rClick)}</div>
@@ -306,9 +307,10 @@ export function startSession(el, calib) {
     extra: { L: 0, R: 0 }, last: { L: null, R: null }, shownSeg: -1,
     hasScore: plan.segs.some(sg => sg.score), tmap: new Map(plan.targets.filter(t => t.key).map(t => [t.key, t])),
     page: null, missPtr: 0,
+    releases: plan.releases, relmap: relMap(plan.releases), hold: { L: null, R: null }, relPtr: 0,
     latency: calib ? 0 : S().latency / 1000
   };
-  for (const c of plan.clicks) click(c.t, c.accent, c.vol);
+  for (const c of plan.clicks) { if (c.fin) endChime(c.t); else click(c.t, c.accent, c.vol); }
   renderPlay();
   tick();
 }
@@ -334,12 +336,92 @@ export function onTap(e, hand = 'R') {
     sess.last[h] = best.d;
     flash(pad, judgeDelta(best.d));
     if (best.key) markNote(best.key, judgeDelta(best.d));
+    if (best.rel) startHold(h, best.rel, pad);
     return;
   }
   if (!inPlay(t)) return;                         // カウントインや問題の間のタップは無視
   sess.extra[h]++;
   sess.last[h] = null;
   flash(pad, 'extra');
+}
+
+/** タイの離すタイミングを「OK」とするズレの上限（ms）． */
+export const REL_OK_MS = 120;
+
+/**
+ * 譜面の音符の識別子から，その音符を含むタイの離す目標を引く表を作る．
+ * @param {object[]} releases 離す目標の配列
+ * @returns {Map<string, object>} 音符の識別子 → 離す目標
+ */
+function relMap(releases) {
+  const m = new Map();
+  for (const r of releases) for (const k of r.keys) m.set(k, r);
+  return m;
+}
+
+/**
+ * 離すタイミングのズレの判定．
+ * @param {number|null} d ズレ（ms）．null は離さなかった（離し遅れ）
+ * @returns {'perfect'|'miss'} 判定
+ */
+export function judgeRelease(d) {
+  return d !== null && Math.abs(d) <= REL_OK_MS ? 'perfect' : 'miss';
+}
+
+/**
+ * タイの最初の音符を叩いたとき，長押しの状態にする．
+ * @param {string} h 手
+ * @param {object} rel 離す目標
+ * @param {HTMLElement|null} pad パッド要素
+ * @returns {void}
+ */
+function startHold(h, rel, pad) {
+  sess.hold[h] = rel;
+  if (pad) pad.classList.add('hold');
+}
+
+/**
+ * パッドを離した（またはキーを離した）ときの処理．長押し中のタイがあれば，離すタイミングを判定する．
+ * @param {Event} e pointerup / keyup イベント
+ * @param {string} [hand] 'L' か 'R'
+ * @returns {void}
+ */
+export function onRelease(e, hand = 'R') {
+  if (!sess) return;
+  const h = sess.hands ? hand : 'R';
+  const rel = sess.hold[h];
+  if (!rel) return;
+  sess.hold[h] = null;
+  const pad = view.querySelector(sess.hands ? `.pad[data-hand="${h}"]` : '.pad');
+  if (pad) pad.classList.remove('hold');
+  if (rel.done) return;
+  const t = eventAudioTime(e) - sess.latency;
+  rel.d = (t - rel.t) * 1000;
+  rel.done = true;
+  const cls = judgeRelease(rel.d);
+  for (const k of rel.keys) markNote(k, cls);
+  flash(pad, cls === 'perfect' ? 'perfect' : 'miss');
+}
+
+/**
+ * 離す時刻を REL_WIN 秒過ぎた離す目標を確定する（押し続けていれば離し遅れ，最初の音符を叩いていなければ未入力）．
+ * @param {number} now 現在時刻（秒）
+ * @returns {void}
+ */
+function expireReleases(now) {
+  const rs = sess.releases;
+  while (sess.relPtr < rs.length && now > rs[sess.relPtr].t + REL_WIN) {
+    const rel = rs[sess.relPtr++];
+    if (rel.done) continue;
+    rel.done = true;
+    for (const k of rel.keys) markNote(k, 'miss');
+    for (const h of ['L', 'R']) {
+      if (sess.hold[h] !== rel) continue;
+      sess.hold[h] = null;
+      const pad = view.querySelector(sess.hands ? `.pad[data-hand="${h}"]` : '.pad');
+      if (pad) pad.classList.remove('hold');
+    }
+  }
 }
 
 /**
@@ -374,6 +456,7 @@ function flash(pad, cls) {
 function phaseText(sg, b) {
   if (b < 0) return sess.drill ? `次は ${sg.bpm} BPM` : '準備…';
   if (b < COUNT_IN) return `カウント ${COUNT_IN - b}`;
+  if (b >= COUNT_IN + sg.beats) return '終了';
   return `${Math.floor((b - COUNT_IN) / 4) + 1} / ${sg.beats / 4} 小節`;
 }
 
@@ -409,7 +492,7 @@ function tick() {
   view.querySelectorAll('.beats i').forEach((d, i) => d.classList.toggle('on', showBeat && b % 4 === i));
   const lab = view.querySelector('.phase');
   if (lab) lab.textContent = phaseText(sg, b);
-  if (sess.hasScore) updateScore(si, now);
+  if (sess.hasScore) { updateScore(si, now); expireReleases(now); }
   for (const h of ['L', 'R']) {
     const last = view.querySelector(sess.hands ? `.pad[data-hand="${h}"] .last` : '.pad .last');
     if (last && (sess.hands || h === 'R')) last.textContent = sess.last[h] == null ? '' : lagText(sess.last[h]);
@@ -446,6 +529,22 @@ function noteClass(tg, now) {
 }
 
 /**
+ * 譜面の音符の判定のクラス名．叩く音符は叩いたタイミング，タイで続く音符は離したタイミングで決まる．
+ * @param {object} s セッション
+ * @param {string} key 音符の識別子
+ * @param {number} now 現在時刻（秒．Infinity なら終了後として未判定を miss にする）
+ * @returns {string} クラス名
+ */
+function keyClass(s, key, now) {
+  const tg = s.tmap.get(key);
+  if (tg) return noteClass(tg, now);
+  const rel = s.relmap.get(key);
+  if (!rel) return '';
+  if (rel.done) return judgeRelease(rel.d);
+  return now > rel.t + REL_WIN ? 'miss' : '';
+}
+
+/**
  * 問題 si の譜面の1ページ（PAGE_BARS 小節）を描画する．
  * @param {number} si 問題の番号
  * @param {number} pg ページ番号
@@ -460,7 +559,7 @@ function renderScorePage(si, pg, now) {
   if (!sg.score) { box.innerHTML = ''; return; }
   const bars = sg.score.slice(pg * PAGE_BARS, (pg + 1) * PAGE_BARS);
   const keyOf = (b, i) => `${si}-${pg * PAGE_BARS + b}-${i}`;
-  box.innerHTML = scoreSvg(bars, { keyOf, clsOf: (b, i) => noteClass(sess.tmap.get(keyOf(b, i)), now), cursor: true });
+  box.innerHTML = scoreSvg(bars, { keyOf, clsOf: (b, i) => keyClass(sess, keyOf(b, i), now), cursor: true });
 }
 
 /**
@@ -475,14 +574,15 @@ function updateScore(si, now) {
   const pb = (now - sg.playStart) / sg.spb;
   const nBars = sg.score ? sg.score.length : 0;
   const bar = pb < 0 ? -1 : Math.floor(pb / 4);
-  let pg = bar < 0 ? 0 : Math.floor(bar / PAGE_BARS);
+  let pg = bar < 0 ? 0 : Math.floor(Math.min(bar, Math.max(nBars - 1, 0)) / PAGE_BARS);
   if (bar >= 0 && pb - pg * PAGE_BARS * 4 >= PAGE_BARS * 4 - 1 && (pg + 1) * PAGE_BARS < nBars) pg++;
   if (sess.page !== `${si}-${pg}`) renderScorePage(si, pg, now);
   const cur = view.querySelector('.scorebox .cur');
   if (cur) {
-    const row = bar - pg * PAGE_BARS;
-    const show = bar >= 0 && bar < nBars && row >= 0 && row < PAGE_BARS;
-    const c = cursorAt(Math.max(row, 0), show ? (pb - bar * 4) * 4 : 0);
+    const after = bar >= nBars;
+    const row = (after ? nBars - 1 : bar) - pg * PAGE_BARS;
+    const show = bar >= 0 && row >= 0 && row < PAGE_BARS && (!after || si === sess.segs.length - 1 || now < sg.end + 0.3);
+    const c = cursorAt(Math.max(row, 0), after ? 16 : show ? (pb - bar * 4) * 4 : 0);
     cur.setAttribute('x1', c.x); cur.setAttribute('x2', c.x);
     cur.setAttribute('y1', c.y1); cur.setAttribute('y2', c.y2);
     cur.style.display = show ? '' : 'none';
@@ -543,7 +643,7 @@ function patternGuide(pat) {
     e16: '「1 e と a」の e だけでタップ',
     a16: '「1 e と a」の a だけでタップ',
     all16: '1拍に4回，均等にタップ',
-    score: '譜面の音符の位置でタップ（休符では叩かない）'
+    score: '譜面の音符の位置でタップ（休符では叩かない）．タイ（弧）は押し続けて，つながった音符の終わりで離す'
   }[pat];
   return sess && sess.hands ? `左手は拍の頭，右手は${g.replace('でタップ', '')}` : g;
 }
@@ -577,6 +677,8 @@ export function summarize(s) {
     R: tally(s.targets.filter(t => t.hand === 'R'), s.extra.R)
   };
   all.segs = s.segs.map((sg, i) => ({ bpm: sg.bpm, pat: sg.pat, ...tally(s.targets.filter(t => t.seg === i), 0) }));
+  const rels = s.releases || [];
+  all.ties = { n: rels.length, ok: rels.filter(r => judgeRelease(r.d) === 'perfect').length };
   return all;
 }
 
@@ -606,6 +708,7 @@ function makeRecord(s, r) {
   }
   if (!s.clickAll) rec.click = 'countin';
   if (s.hasScore) rec.level = s.opts.rLevel;
+  if (r.ties && r.ties.n) rec.ties = r.ties;
   return rec;
 }
 
@@ -708,16 +811,18 @@ function deltaCharts(r, hands) {
  * @param {object} s セッション
  * @returns {string} HTML 文字列
  */
-function scoreResult(s) {
+function scoreResult(s, r) {
   let h = '';
   s.segs.forEach((sg, si) => {
     if (!sg.score) return;
     const keyOf = (b, i) => `${si}-${b}-${i}`;
-    const clsOf = (b, i) => { const tg = s.tmap.get(keyOf(b, i)); return tg && tg.d !== null ? judgeDelta(tg.d) : 'miss'; };
+    const clsOf = (b, i) => keyClass(s, keyOf(b, i), Infinity) || 'miss';
     const labelOf = b => (s.drill ? (b === 0 ? `問題 ${si + 1}・${sg.bpm} BPM` : '') : `${b + 1}小節`);
     h += scoreSvg(sg.score, { keyOf, clsOf, labelOf });
   });
-  return `<h2>譜面の結果</h2><div class="card scorebox result">${h}
+  const ties = r.ties && r.ties.n
+    ? `<div class="tieres">タイの長押し：<b>${r.ties.ok} / ${r.ties.n}</b>（離すタイミングが ±${REL_OK_MS}ms 以内．タイで続く音符の色で表示）</div>` : '';
+  return `<h2>譜面の結果</h2><div class="card scorebox result">${h}${ties}
     <div class="legend"><span class="pf">●</span> Perfect　<span class="gd">●</span> Good　<span class="ms">●</span> Miss（ずれ・叩かなかった音符）</div></div>`;
 }
 
@@ -748,7 +853,7 @@ function renderRhythmResult(r, s, rec) {
   </div>
   ${s.hands ? handsTable(r) : ''}
   ${s.drill ? drillTable(r, s.hands) : ''}
-  ${s.hasScore ? scoreResult(s) : ''}
+  ${s.hasScore ? scoreResult(s, r) : ''}
   ${deltaCharts(r, s.hands)}
   <div class="stack"><button class="btn" data-act="rstart">もう一回</button>
     <button class="btn sub" data-act="rsetup">設定を変える</button></div>`;
