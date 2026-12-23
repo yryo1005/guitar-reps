@@ -38,6 +38,15 @@ export function noteButtons(answerPc, fb) {
 
 /** 音名当て：マークされた位置の音名を12択で答える． */
 export const note = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.pc;
+  },
   id: 'note', cat: 'fret', name: '音名当て', ic: '🎯', desc: 'マークされた位置の音名を答える',
   assist: assistLabel,
 
@@ -97,8 +106,28 @@ export const note = {
   }
 };
 
+/**
+ * 指定の弦で，出題範囲の中にあるその音の最も低いフレットの位置を返す．
+ * @param {number} s 弦（1〜6）
+ * @param {number} pc ピッチクラス
+ * @returns {{s:number, f:number}} 位置
+ */
+function firstFret(s, pc) {
+  for (let f = S().min; f <= S().max; f++) if (pcOf(s, f) === pc) return { s, f };
+  return nearestOnString(s, pc, S().min);
+}
+
 /** 位置探し：指定の弦で，その音の場所を指板上でタップする． */
 export const find = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return firstFret(q.s, q.pc);
+  },
   id: 'find', cat: 'fret', name: '位置探し', ic: '👆', desc: '「3弦でGは？」→ 指板をタップ',
   assist: assistLabel,
 

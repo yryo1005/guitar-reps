@@ -1321,3 +1321,38 @@ def test_round_score(page):
     shot(page, "96_round_score", full=True)
     goto(page)
     assert f"直近 {rd['sc']}点" in page.locator('a.mode[href="#/interval"] .acc').text_content()
+
+
+HINT_MODES = ["note", "find", "interval", "interval-find", "interval-note", "ear", "chord", "chord-tones",
+              "chord-degree", "scale", "diatonic", "analysis", "circle"]
+
+
+@pytest.mark.parametrize("mode", HINT_MODES)
+def test_hint_button(page, mode):
+    """ヒントを押すと解説の設定が無効でも正解と解説が出て, 不正解として記録され, 「次へ」まで進まない."""
+    goto(page)
+    set_settings(page, perRound=2, explain=False)
+    goto(page, mode)
+    page.wait_for_selector(".hintbtn")
+    page.click(".hintbtn")
+    page.wait_for_selector(".fbmsg.hintmsg")
+    assert "不正解として記録" in page.locator(".fbmsg").text_content()
+    assert page.locator(".hintbtn:not([disabled])").count() == 0
+    if mode in ("note", "interval", "interval-note", "chord", "interval-find"):
+        shot(page, f"97_hint_{mode}", full=True)
+    assert page.locator(".explain").count() == 1, "解説が出ていない"
+    page.wait_for_timeout(2500)
+    assert page.locator(".fbmsg.hintmsg").count() == 1, "ヒントの表示中に自動で進んだ"
+    st = stored(page)
+    day = list(st["days"].values())[-1]
+    assert day["a"] == 1 and day["c"] == 0
+    page.click("[data-act=next]")
+    page.wait_for_function("!document.querySelector('.fbmsg.hintmsg')")
+    assert page.locator(".hintbtn:not([disabled])").count() == 1
+    # 次の問題は解説の設定（無効）に戻る
+    page.click(".hintbtn")
+    page.wait_for_selector(".fbmsg.hintmsg")
+    page.click("[data-act=next]")
+    page.wait_for_selector(".scoreline .rank")
+    rd = stored(page)["rounds"][-1]
+    assert rd["n"] == 2 and rd["c"] == 0 and rd["sc"] == 0

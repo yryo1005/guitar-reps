@@ -67,6 +67,15 @@ function nameChoices(key, deg, seventh) {
 
 /** ダイアトニック・コード：「キー G の IV は？」→ コード名，「キー G の Em は何度？」→ 度数． */
 export const diatonic = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.kind === 'deg' ? q.deg : diatonicName(q.k, q.deg, q.seventh);
+  },
   id: 'diatonic', cat: 'diatonic', name: 'ダイアトニック・コード', ic: '🪜', desc: '「キー G の IV は？」「Em は何度？」めままめ・めまでぃみ',
   assist: chordAssistLabel,
 
@@ -179,6 +188,17 @@ function progressionCards(q, done) {
 
 /** 度数分析：キーとコード進行をコード名で示し，各コードの度数を順に答える． */
 export const analysis = {
+
+  /**
+   * ヒント用に，残りをすべて正しく答えた状態にする（回答値は使わない）．
+   * @param {object} q 問題（i, answers を更新する）
+   * @returns {null} 回答値は無い
+   */
+  answerOf(q) {
+    q.answers = q.prog.degs.slice();
+    q.i = q.prog.degs.length;
+    return null;
+  },
   id: 'analysis', cat: 'diatonic', name: '度数分析', ic: '🧭', desc: 'コード進行を度数で読む（ツーファイブワン・王道進行など）',
   assist: chordAssistLabel,
 

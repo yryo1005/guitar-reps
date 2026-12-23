@@ -87,6 +87,15 @@ function nameOf(v) {
 
 /** コード名当て：指板に表示されたフォームのコード名を答える． */
 export const chord = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.ans;
+  },
   id: 'chord', cat: 'chord', name: 'コード名当て', ic: '🎸', desc: '表示されたフォームのコード名を答える',
   assist: chordAssistLabel,
 
@@ -145,6 +154,15 @@ export const chord = {
 
 /** 構成音当て：「Cm7 の構成音は？」→ 音名または度数を複数選ぶ． */
 export const chordTones = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return [...q.answer];
+  },
   id: 'chord-tones', cat: 'chord', name: '構成音当て', ic: '🧩', desc: '「Cm7 の構成音は？」→ 音名や度数を選ぶ',
   multi: true,
   assist: chordAssistLabel,
@@ -233,6 +251,15 @@ export const chordTones = {
 
 /** フォーム内の度数：フォームの1音を指して「この音は何度？」と聞く． */
 export const chordDegree = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.t.semi;
+  },
   id: 'chord-degree', cat: 'chord', name: 'フォーム内の度数', ic: '🔍', desc: 'フォームの1音が何度かを答える',
   assist: chordAssistLabel,
 

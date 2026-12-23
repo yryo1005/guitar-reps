@@ -3,7 +3,7 @@
  * 各モード（modes/*.js）の gen / view / judge / miss を呼び出して動く．
  */
 import { MODES, TIME_GOAL } from './modes/index.js';
-import { S, state, recordAnswer, pushRound } from './store.js';
+import { S, state, recordAnswer, pushRound, setForceExplain } from './store.js';
 import { fretboard } from './fretboard.js';
 import { esc, pct, accColor } from './ui.js';
 
@@ -91,6 +91,7 @@ export function startQuiz(modeId, el) {
  */
 export function stopQuiz() {
   clearTimeout(timer);
+  setForceExplain(false);
   quiz = null;
 }
 
@@ -100,6 +101,7 @@ export function stopQuiz() {
  */
 function nextQ() {
   if (!quiz) return;
+  setForceExplain(false);
   if (quiz.n >= quiz.total) { finish(); return; }
   quiz.q = quiz.def.gen(quiz.lastKey);
   quiz.lastKey = quiz.q.key;
@@ -115,23 +117,37 @@ function nextQ() {
  * @param {*} val モードごとの回答値（ボタンの値，タップ位置，選択した配列）
  * @returns {void}
  */
-function answer(val) {
+function answer(val, hint) {
   if (!quiz || quiz.fb) return;
   const q = quiz.q;
   const ms = performance.now() - quiz.t0;
   const fb = quiz.def.judge(q, val);
-  recordAnswer(quiz.mode, q.key, fb.ok, ms);
+  const ok = fb.ok && !hint;
+  recordAnswer(quiz.mode, q.key, ok, ms);
   quiz.n++;
   quiz.ms += ms;
   fb.ms = ms;
-  fb.pts = questionPoints(fb.ok, ms, timeGoal(quiz.mode));
+  fb.hint = !!hint;
+  fb.pts = questionPoints(ok, ms, timeGoal(quiz.mode));
   quiz.pts += fb.pts;
-  if (fb.ok) quiz.correct++;
+  if (ok) quiz.correct++;
   else quiz.misses.push(quiz.def.miss(q));
   quiz.fb = fb;
   render();
+  if (hint) return;                                // ヒントは「次へ」を押すまで表示したままにする
   const wait = fb.extra ? explainWait(fb) : (fb.ok ? WAIT_OK : WAIT_NG);
   timer = setTimeout(nextQ, wait);
+}
+
+/**
+ * ヒントを表示する．正解と解説（解説の設定によらない）を示し，その問題は不正解として記録する．
+ * 画面の正解の表示には，正解の回答値で判定した結果を使う．
+ * @returns {void}
+ */
+function showHint() {
+  if (!quiz || quiz.fb || !quiz.def.answerOf) return;
+  setForceExplain(true);
+  answer(quiz.def.answerOf(quiz.q), true);
 }
 
 /**
@@ -219,6 +235,7 @@ export function handleClick(e) {
   if (a === 'submit' && quiz.sel.size) { answer([...quiz.sel]); return true; }
   if (a === 'replay' && quiz.def.play) { quiz.def.play(quiz.q); return true; }
   if (a === 'next') { skipWait(); return true; }
+  if (a === 'hint') { showHint(); return true; }
   return false;
 }
 
@@ -241,19 +258,22 @@ function render() {
   const { q, fb } = quiz;
   const v = quiz.def.view(q, fb, quiz.sel);
   let msg = esc(v.hint || '');
-  if (fb) msg = (fb.ok ? `正解！<span class="pts">${fb.pts}点・${(fb.ms / 1000).toFixed(1)}秒</span> ` : '× ') + esc(fb.msg);
+  if (fb && fb.hint) msg = `💡 ヒント（不正解として記録）<br>${esc(quiz.def.miss(q))}`;
+  else if (fb) msg = (fb.ok ? `正解！<span class="pts">${fb.pts}点・${(fb.ms / 1000).toFixed(1)}秒</span> ` : '× ') + esc(fb.msg);
   view.innerHTML = `
     <div class="qtop">
       <a class="quit" href="#/">✕ やめる</a>
       <div class="prog"><i style="width:${quiz.n / quiz.total * 100}%"></i></div>
       <span class="muted">${quiz.n}/${quiz.total}　✓${quiz.correct}</span>
+      ${quiz.def.answerOf ? `<button class="hintbtn" data-act="hint" ${fb ? 'disabled' : ''} title="正解と解説を見る（不正解として記録）">💡ヒント</button>` : ''}
       <a class="quit gear" href="#/settings?m=${quiz.mode}" aria-label="このモードの設定">⚙</a>
     </div>
     <div class="prompt">${esc(v.prompt)}</div>
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
     ${v.under || ''}
-    <div class="fbmsg ${fb ? (fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
+    <div class="fbmsg ${fb ? (fb.hint ? 'hintmsg' : fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
     ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}${fb.fig || ''}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
+    ${fb && fb.hint && !fb.extra ? '<button class="next" data-act="next">次へ ▶</button>' : ''}
     ${v.body || ''}`;
 }
 

@@ -201,7 +201,20 @@ export function clearOverrides(id) {
  * @returns {object} 設定
  */
 export function S() {
-  return settingsFor(activeMode);
+  const s = settingsFor(activeMode);
+  return forceExplain ? Object.assign({}, s, { explain: true }) : s;
+}
+
+/** ヒントを表示している間は，解説の設定によらず解説を出す． */
+let forceExplain = false;
+
+/**
+ * 解説の設定によらず解説を出すかを切り替える（ヒントを表示している間だけ true にする）．
+ * @param {boolean} on true なら解説を必ず出す
+ * @returns {void}
+ */
+export function setForceExplain(on) {
+  forceExplain = !!on;
 }
 
 /**

@@ -163,6 +163,17 @@ function scaleMarks(q, fb) {
 
 /** スケール：指定のルートの位置からスケールを上行・下行してタップする． */
 export const scale = {
+
+  /**
+   * ヒント用に，残りをすべて正しく答えた状態にする（回答値は使わない）．
+   * @param {object} q 問題（i, wrong を更新する）
+   * @returns {null} 回答値は無い
+   */
+  answerOf(q) {
+    q.i = q.seq.length;
+    q.wrong = null;
+    return null;
+  },
   id: 'scale', cat: 'scale', name: 'スケール', ic: '🎼', desc: 'ルートの位置からスケールを順番にタップ（上って下る）',
   assist: () => (S().scaleNames ? '音名表示' : ''),
 

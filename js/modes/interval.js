@@ -165,6 +165,15 @@ function pickRootAndInterval(mode, lastKey) {
 
 /** 度数当て：R と ● の位置から度数を答える． */
 export const interval = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.iv;
+  },
   id: 'interval', cat: 'interval', name: '度数当て', ic: '📐', desc: 'R から見た ● の度数を答える',
 
   /**
@@ -224,6 +233,15 @@ export const interval = {
 
 /** 度数位置探し：「R から見た M3 は？」→ 指板をタップする． */
 export const intervalFind = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.near[0];
+  },
   id: 'interval-find', cat: 'interval', name: '度数位置探し', ic: '🧭', desc: '「R から見た M3 は？」→ 指板をタップ',
 
   /**
@@ -288,6 +306,15 @@ export const intervalFind = {
 
 /** 耳で度数：2音を聞いて度数を答える． */
 export const ear = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.iv;
+  },
   id: 'ear', cat: 'interval', name: '耳で度数', ic: '👂', desc: '2つの音を聞いて度数を答える',
 
   /**
@@ -433,6 +460,15 @@ function pickRoot(iv, dir) {
 
 /** 度数で音名：「C の長3度上は？」→ 音名を答える． */
 export const intervalNote = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return q.t.pc;
+  },
   id: 'interval-note', cat: 'interval', name: '度数で音名', ic: '🔤', desc: '「C の長3度上は？」「B の完全5度下は？」→ 音名を答える',
   assist: () => [S().naturalOnly && '幹音のみ', S().stepGuide && '距離ガイド'].filter(Boolean).join('・'),
 

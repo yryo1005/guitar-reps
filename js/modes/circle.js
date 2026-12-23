@@ -79,6 +79,15 @@ function circleSvg(q, fb, sel) {
 
 /** 円でスケール：12音の円の上で，スケールの音をすべて選ぶ． */
 export const circle = {
+
+  /**
+   * ヒント用に正解の回答値を返す．
+   * @param {object} q 問題
+   * @returns {*} 正解の回答値
+   */
+  answerOf(q) {
+    return [...q.answer];
+  },
   id: 'circle', cat: 'diatonic', name: '円でスケール', ic: '⭕', desc: '12音の円の上でスケールの音を選ぶ（5度でたどると星形）',
   multi: true,
   assist: () => (S().scaleNames ? 'スケールの型' : ''),
