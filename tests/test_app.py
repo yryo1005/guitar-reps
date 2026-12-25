@@ -324,6 +324,25 @@ def test_rhythm_stall_watchdog(page):
     page.evaluate(UNBLOCK_AUDIO)
 
 
+def test_interval_hint_matches_question(page):
+    """度数当ての解説は, 出題された R と ● の形を図に描き, ● が R より低い音ならその旨を書く."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const m = await import('./js/modes/interval.js');
+            const q = { key: '2', r: { s: 1, f: 1 }, t: { s: 4, f: 5 }, iv: 2, near: [{ s: 4, f: 5 }, { s: 1, f: 3 }] };
+            const fb = m.interval.judge(q, 2);
+            const hint = m.intervalFind.answerOf(q);
+            return { extra: fb.extra, fig: fb.fig, hint };
+        }"""
+    )
+    assert "3本低い弦の4フレット先" in res["extra"]
+    assert "R より低い音" in res["extra"]
+    assert "qshape" in res["fig"] and "1弦" in res["fig"] and "4弦" in res["fig"]
+    # 度数位置探しのヒントは, R より高い音で覚えやすい形（同じ弦の2F先）を選ぶ
+    assert res["hint"] == {"s": 1, "f": 3}
+
+
 def test_calibration(page):
     """キャリブレーションで測定した値を保存すると, 設定の遅延補正に反映される."""
     goto(page, "calibrate")
@@ -420,7 +439,7 @@ def test_beginner_note(page):
     assert page.locator("svg.fb .mk.land").count() > 0
     shot(page, "62_note_assist_question")
     for i in range(10):
-        page.locator(".ans").first.click()
+        page.click('[data-act="hint"]')   # 正解すると解説は出ないため, ヒントで解説を出す
         page.wait_for_selector(".explain")
         target = page.locator("svg.fb .mk.ok text, svg.fb .mk.ng text").last.text_content()
         assert target in NATURAL_NAMES, target
@@ -516,7 +535,7 @@ def test_step_guide(page):
     assert page.locator("svg.steps .arc.half").count() == 3
     assert page.locator("svg.steps .on").count() == 0
     shot(page, "70_guide_question")
-    page.locator(".ans").first.click()
+    page.click('[data-act="hint"]')   # 正解すると解説は出ないため, ヒントで解説を出す
     page.wait_for_selector(".explain")
     text = page.locator(".explain").text_content()
     assert "→" in text and "フレット" in text, text
@@ -561,7 +580,7 @@ def test_route_on_string(page):
     # 画面: 回答後に指板へ道のりの印が出る
     set_settings(page, min=0, max=5, landmark="c", openLabels=True, explain=True, stepGuide=True, naturalOnly=True)
     goto(page, "note")
-    page.locator(".ans").first.click()
+    page.click('[data-act="hint"]')   # 正解すると解説は出ないため, ヒントで解説を出す
     page.wait_for_selector(".explain")
     assert page.locator("svg.fb .mk.route.start").count() == 1
     shot(page, "72_route_on_string")
@@ -712,7 +731,7 @@ def test_chord_assist(page):
         assert "ルート" in page.locator(".fbmsg").text_content()
         if i == 0:
             shot(page, "80_chord_hint")
-        page.locator(".ans").first.click()
+        page.click('[data-act="hint"]')   # 正解すると解説は出ないため, ヒントで解説を出す
         page.wait_for_selector(".explain")
         assert "の構成音" in page.locator(".explain").text_content()
         if i == 0:
@@ -1095,7 +1114,7 @@ def test_interval_note_mode(page):
     prompt = page.locator(".prompt").text_content()
     assert prompt[0] in "CDEFGAB" and prompt[1] == " " and prompt.endswith("は？"), prompt
     assert page.locator("svg.steps").count() == 1
-    page.locator(".ans").first.click()
+    page.click('[data-act="hint"]')   # 正解すると解説は出ないため, ヒントで解説を出す
     page.wait_for_selector(".explain")
     text = page.locator(".explain").text_content()
     assert "文字を数える" in text and "半音を数える" in text, text
@@ -1120,7 +1139,7 @@ def test_sound_feel_explain(page):
     assert "選んだ" not in t["right"] and "響きのまとめ" in t["right"]
     for mode in ("chord", "chord-tones", "chord-degree"):
         goto(page, mode)
-        answer_once(page)
+        page.click(".hintbtn")   # 正解すると解説は出ないため, ヒントで解説を出す
         page.wait_for_selector(".explain")
         assert "聞こえ方：" in page.locator(".explain").text_content(), mode
 
@@ -1134,7 +1153,7 @@ def test_explain_layout_and_figures(page):
         page.click(".hintbtn")
         page.wait_for_selector(".explain")
         assert page.locator(".explain svg.fig.strip").count() == 1, mode
-        assert page.locator(".explain svg.fig.shapes").count() == 1, mode
+        assert page.locator(".explain svg.fig.shapes:not(.qshape)").count() == 1, mode
         assert "覚えやすい形" in page.locator(".explain").text_content(), mode
         ex = page.locator(".explain").bounding_box()
         nx = page.locator(".explain .next").bounding_box()

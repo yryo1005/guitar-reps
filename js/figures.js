@@ -150,16 +150,47 @@ export function shapeFigure(iv) {
 }
 
 /**
+ * 出題された R と ● の位置関係をそのまま描いた小さな指板を作る（上が高い弦）．
+ * @param {{s:number,f:number}} r ルートの位置
+ * @param {{s:number,f:number}} t 対象の位置
+ * @param {number} iv 音程（0〜11）
+ * @returns {string} HTML 文字列
+ */
+export function questionShapeFigure(r, t, iv) {
+  const sTop = Math.min(r.s, t.s), sBot = Math.max(r.s, t.s);
+  const rows = Math.max(2, sBot - sTop + 1);
+  const fLo = Math.min(r.f, t.f) - 1, fHi = Math.max(r.f, t.f) + 1;
+  const cols = fHi - fLo;
+  const W = 360, w = Math.min(200, cols * 34), ox = (W - w) / 2, fw = w / cols;
+  const rowY = s => 16 + (s - sTop) * 20;
+  const colX = f => ox + (f - fLo) * fw - fw / 2;
+  const H = rowY(sTop + rows - 1) + 12;
+  let g = `<svg class="fig shapes qshape" viewBox="0 0 ${W} ${H}" role="img" aria-label="この問題の形">`;
+  for (let i = 0; i < rows; i++) {
+    const y = rowY(sTop + i);
+    g += `<line class="ms" x1="${ox}" y1="${y}" x2="${ox + w}" y2="${y}"/>`;
+    g += `<text class="mc" x="${ox - 16}" y="${y}">${sTop + i}弦</text>`;
+  }
+  for (let c = 0; c <= cols; c++) g += `<line class="mf" x1="${ox + c * fw}" y1="${rowY(sTop) - 6}" x2="${ox + c * fw}" y2="${rowY(sTop + rows - 1) + 6}"/>`;
+  g += `<g class="md root"><circle cx="${colX(r.f)}" cy="${rowY(r.s)}" r="8"/><text x="${colX(r.f)}" y="${rowY(r.s)}">R</text></g>`;
+  g += `<g class="md ok"><circle cx="${colX(t.f)}" cy="${rowY(t.s)}" r="8"/><text x="${colX(t.f)}" y="${rowY(t.s)}">${esc(IV[iv].k)}</text></g>`;
+  g += '</svg>';
+  return `<div class="figwrap">${g}<div class="figcap">この問題の形（上が高い弦，右がボディ側）</div></div>`;
+}
+
+/**
  * 音程の解説の図（半音の帯と，指板の形）をまとめて作る．
  * @param {number} iv 正解の音程（0〜11）
  * @param {number|null} [wrong] 間違えて選んだ音程（無ければ null）
+ * @param {{r:{s:number,f:number}, t:{s:number,f:number}}|null} [pos] 出題された R と ● の位置（あれば先頭に描く）
  * @returns {string} HTML 文字列
  */
-export function intervalFigure(iv, wrong = null) {
+export function intervalFigure(iv, wrong = null, pos = null) {
   const semis = iv === 0 ? 12 : iv;
   const marks = { 0: 'root', [semis]: 'ok' };
   if (wrong != null && wrong !== iv) marks[wrong === 0 ? 12 : wrong] = 'ng';
-  return semitoneStrip({ marks, span: [0, semis] }) + shapeFigure(iv);
+  const q = pos ? questionShapeFigure(pos.r, pos.t, iv) : '';
+  return q + semitoneStrip({ marks, span: [0, semis] }) + shapeFigure(iv);
 }
 
 /**

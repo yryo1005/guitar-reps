@@ -124,7 +124,28 @@ export function shapeText(r, t) {
   const crossB = lo <= 2 && hi >= 3;
   const shift = ds > 0 ? '先（ボディ側）' : '手前（ヘッド側）';
   const tip = crossB ? `　3弦と2弦の間をまたぐので，他の弦の組より1フレット${shift}にずれる．` : '';
-  return `形：R から${strWord}の${fretWord}．${tip}`;
+  const rm = midi(r.s, r.f), tm = midi(t.s, t.f);
+  const iv = ivBetween(rm, tm);
+  const low = tm < rm
+    ? `\n● は R より低い音．同じ音名を R より上で数えると，R から上へ${IV[iv].k}になる．`
+    : (tm - rm > 12 ? `\n● は R の1オクターブより上の音．1オクターブ下げると R から上へ${IV[iv].k}になる．` : '');
+  return `形：R から${strWord}の${fretWord}．${tip}${low}`;
+}
+
+/**
+ * ヒントで示す位置を選ぶ．覚えやすい形（同じ弦・高い弦の近い形）に最も近く，R より高い音を優先する．
+ * @param {{s:number,f:number}} r ルートの位置
+ * @param {{s:number,f:number}[]} near 正解の位置の候補
+ * @returns {{s:number,f:number}} 選んだ位置
+ */
+export function bestHintPos(r, near) {
+  const rm = midi(r.s, r.f);
+  const cost = p => {
+    const d = midi(p.s, p.f) - rm;
+    const up = d > 0 && d <= 12 ? 0 : 100;
+    return up + Math.abs(r.s - p.s) * 2 + Math.abs(p.f - r.f);
+  };
+  return near.slice().sort((a, b) => cost(a) - cost(b))[0];
 }
 
 /**
@@ -218,7 +239,7 @@ export const interval = {
     if (!S().explain) return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
     const near = (q.near || []).length > 1 ? '\n破線の丸：R の近くにある同じ音程の別の位置．' : '';
     const extra = `${intervalQuality(q.iv)}\n${shapeText(q.r, q.t)}\n${shapeLines(q.iv)}${near}`;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra, fig: intervalFigure(q.iv, val) };
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra, fig: intervalFigure(q.iv, val, { r: q.r, t: q.t }) };
   },
 
   /**
@@ -240,7 +261,7 @@ export const intervalFind = {
    * @returns {*} 正解の回答値
    */
   answerOf(q) {
-    return q.near[0];
+    return bestHintPos(q.r, q.near);
   },
   id: 'interval-find', cat: 'interval', name: '度数位置探し', ic: '🧭', desc: '「R から見た M3 は？」→ 指板をタップ',
 
@@ -290,8 +311,9 @@ export const intervalFind = {
     const msg = ok ? ivLabel(q.iv) : `タップしたのは ${got}．${IV[q.iv].k} は緑の位置`;
     if (!S().explain) return { ok, val: v, got, msg };
     const wrong = same ? null : ivBetween(rm, vm);
-    const extra = intervalQuality(q.iv) + (ok ? '\n' + shapeText(q.r, v) : '') + '\n' + shapeLines(q.iv);
-    return { ok, val: v, got, msg, extra, fig: intervalFigure(q.iv, wrong) };
+    const show = ok ? v : bestHintPos(q.r, q.near);
+    const extra = intervalQuality(q.iv) + '\n' + shapeText(q.r, show) + '\n' + shapeLines(q.iv);
+    return { ok, val: v, got, msg, extra, fig: intervalFigure(q.iv, wrong, { r: q.r, t: show }) };
   },
 
   /**
