@@ -7,17 +7,63 @@ import { S } from './store.js';
 let ctx = null;
 
 /**
- * AudioContext を取得する（初回はユーザー操作の中で生成し，停止中なら再開する）．
+ * AudioContext を取得する（初回はユーザー操作の中で生成し，止まっていれば再開を求める）．
+ * iPhone の Safari では，他のアプリへの切り替えや画面ロックの後に 'interrupted' になるため，'suspended' 以外も再開する．
  * @returns {AudioContext|null} AudioContext（非対応環境では null）
  */
 export function getCtx() {
   try {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
+      const p = ctx.resume();
+      if (p && p.catch) p.catch(() => {});
+    }
     return ctx;
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * ユーザー操作の中で無音を1つ鳴らし，音の再生を許可させる（iPhone の Safari で必要）．
+ * @returns {AudioContext|null} AudioContext（非対応環境では null）
+ */
+export function unlockAudio() {
+  const ac = getCtx();
+  if (!ac) return null;
+  try {
+    const src = ac.createBufferSource();
+    src.buffer = ac.createBuffer(1, 1, 22050);
+    src.connect(ac.destination);
+    src.start(0);
+  } catch (e) { /* 無音を鳴らせなくても続ける */ }
+  return ac;
+}
+
+/**
+ * AudioContext が動き出すのを待つ．
+ * @param {AudioContext} ac AudioContext
+ * @param {number} ms 待つ時間の上限（ms）
+ * @returns {Promise<boolean>} 動き出したら true
+ */
+export function whenRunning(ac, ms) {
+  if (ac.state === 'running') return Promise.resolve(true);
+  return new Promise(resolve => {
+    let done = false;
+    const fin = () => {
+      if (done) return;
+      done = true;
+      ac.removeEventListener('statechange', check);
+      resolve(ac.state === 'running');
+    };
+    const check = () => { if (ac.state === 'running') fin(); };
+    ac.addEventListener('statechange', check);
+    try {
+      const p = ac.resume();
+      if (p && p.then) p.then(check, () => {});
+    } catch (e) { /* 再開できなければ時間切れで判定する */ }
+    setTimeout(fin, ms);
+  });
 }
 
 /**

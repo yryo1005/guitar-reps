@@ -311,6 +311,11 @@ p = 100 - 50 \min \left( 1, \max \left( 0, \frac{t - g}{2g} \right) \right)
 ## 9. リズムの判定
 
 クリック音は `AudioContext` の時刻で予約する．
+練習は `AudioContext` の時計（`currentTime`）が動いていることを前提とする．
+iPhone の Safari では，他のアプリで音を再生した後や着信・画面ロックの直後に，`AudioContext` が `suspended` または `interrupted` のまま止まることがある．
+そのため，スタートのタップの中で無音を1サンプル鳴らして音の出力を解放し（`unlockAudio()`），時計が動き出すのを最大 1.5 秒待ってから予定を作る（`whenRunning()`）．
+動き出さなければ練習を始めず，やり直しの案内とスタートボタンを表示する．
+練習中も，時計が 1.5 秒以上進まなければ練習を止めて同じ案内を表示する．
 タップの時刻は `AudioContext.getOutputTimestamp()` を用いて，イベントの発生時刻をスピーカーから聞こえている音の `AudioContext` 時刻に換算し，さらに設定の遅延補正を差し引く．
 `getOutputTimestamp()` が使えない環境では，`currentTime` から `outputLatency` と `baseLatency` を差し引いて近似する．
 各タップは最も近い未判定の目標に対応付け，ズレの絶対値が 30ms 以内を Perfect，70ms 以内を Good，それ以外と未入力を Miss とする．

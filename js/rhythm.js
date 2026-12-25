@@ -4,7 +4,7 @@
  * 時刻はすべて AudioContext の時刻（秒）で扱う．進行表の計算は rhythm_plan.js にある．
  */
 import { S, save, pushRhythm, pushRound, addDay } from './store.js';
-import { getCtx, click, endChime, eventAudioTime } from './audio.js';
+import { getCtx, unlockAudio, whenRunning, click, endChime, eventAudioTime } from './audio.js';
 import { esc, seg } from './ui.js';
 import { PATTERNS, COUNT_IN, DRILL_BARS, BPM_LIMIT, REL_WIN, buildPlan, segmentAt } from './rhythm_plan.js';
 import { LEVELS, scoreSvg, cursorAt } from './notation.js';
@@ -45,6 +45,7 @@ export function currentSession() {
  * @returns {void}
  */
 export function stopRhythm() {
+  startToken++;
   cancelAnimationFrame(raf);
   if (sess && sess.osc) sess.osc.forEach(stopSilently);
   sess = null;
@@ -223,6 +224,13 @@ function setBpm(key, bpm) {
   if (r) r.value = s.bpm;
 }
 
+/** 音の時計が動き出すのを待つ時間の上限（ms）． */
+const AUDIO_WAIT_MS = 1500;
+/** 練習中に音の時計がこの時間（ms）進まなければ，止まったとみなす． */
+const STALL_MS = 1500;
+/** 開始を待っている間に画面を移ったかを見分ける番号（stopRhythm() で進める）． */
+let startToken = 0;
+
 /** 準備画面の設定のうち，数値・真偽値として保存するキー． */
 const NUM_KEYS = ['bars', 'drillN', 'rLevel'];
 const BOOL_KEYS = ['rHands', 'rRandom'];
@@ -296,8 +304,40 @@ function planOptions(calib, t0) {
 export function startSession(el, calib) {
   stopRhythm();
   view = el;
-  const ac = getCtx();
+  const ac = unlockAudio();
   if (!ac) { el.innerHTML = '<p>この端末では音を再生できないため，リズム練習を利用できません．</p>'; return; }
+  if (ac.state === 'running') { beginSession(ac, calib); return; }
+  // 音の時計が止まったまま始めると「準備…」から進まないため，動き出すのを待ってから始める
+  const token = startToken;
+  el.innerHTML = '<p class="muted rwait">音を準備しています…</p>';
+  whenRunning(ac, AUDIO_WAIT_MS).then(ok => {
+    if (token !== startToken) return;                 // 待っている間に画面を移った
+    if (ok) beginSession(ac, calib);
+    else showAudioBlocked(calib);
+  });
+}
+
+/**
+ * 音を再生できなかったときの案内を出す．
+ * @param {boolean} calib キャリブレーションなら true
+ * @returns {void}
+ */
+function showAudioBlocked(calib) {
+  view.innerHTML = `
+    <div class="card rblocked">
+      <b>音を再生できませんでした</b>
+      <p>もう一度「スタート」を押してください．iPhone では，他のアプリで音を再生した後や，着信・画面ロックの直後に音が止まることがあります．</p>
+      <button class="btn" data-act="${calib ? 'calstart' : 'rstart'}">スタート</button>
+    </div>`;
+}
+
+/**
+ * 音の時計が動いている状態で，予定を作って練習を始める．
+ * @param {AudioContext} ac AudioContext
+ * @param {boolean} calib キャリブレーションなら true（遅延補正なし）
+ * @returns {void}
+ */
+function beginSession(ac, calib) {
   const o = planOptions(calib, ac.currentTime + 0.4);
   const plan = buildPlan(o);
   sess = {
@@ -483,6 +523,7 @@ function showSegment(si) {
 function tick() {
   if (!sess) return;
   const now = getCtx().currentTime;
+  if (stalled(now)) return;
   if (now >= sess.end) { finishSession(); return; }
   const si = segmentAt(sess.segs, now);
   if (si !== sess.shownSeg) showSegment(si);
@@ -501,6 +542,21 @@ function tick() {
 }
 
 /* ================= リズム譜の表示 ================= */
+
+/**
+ * 音の時計が止まっていないかを確かめる．一定時間進まなければ練習を止めて，やり直しの案内を出す．
+ * @param {number} now AudioContext の現在時刻（秒）
+ * @returns {boolean} 止まっていて練習を止めたら true
+ */
+function stalled(now) {
+  const wall = performance.now();
+  if (sess.clock == null || now !== sess.clock) { sess.clock = now; sess.clockAt = wall; return false; }
+  if (wall - sess.clockAt < STALL_MS) return false;
+  const calib = sess.calib;
+  stopRhythm();
+  showAudioBlocked(calib);
+  return true;
+}
 
 /** 1ページに表示する小節数． */
 const PAGE_BARS = 2;

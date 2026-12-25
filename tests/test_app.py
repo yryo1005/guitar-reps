@@ -282,6 +282,48 @@ def test_rhythm_session(page):
     shot(page, "40_progress", full=True)
 
 
+BLOCK_AUDIO = """async () => {
+    const a = await import('./js/audio.js');
+    const ac = a.getCtx();
+    await ac.suspend();
+    window.__resume = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = function () { return Promise.resolve(); };
+}"""
+
+UNBLOCK_AUDIO = """() => { AudioContext.prototype.resume = window.__resume; }"""
+
+
+def test_rhythm_waits_for_audio(page):
+    """音の時計が動かないときは「準備…」で止まらず, やり直しの案内を出し, 再スタートで始められる."""
+    goto(page)
+    set_settings(page, bpm=120, bars=2, pattern="q")
+    goto(page, "rhythm")
+    page.evaluate(BLOCK_AUDIO)
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector("text=音を準備しています", timeout=1000)
+    page.wait_for_selector(".rblocked", timeout=4000)
+    shot(page, "37_rhythm_audio_blocked")
+    assert page.evaluate("async () => (await import('./js/rhythm.js')).currentSession()") is None
+    page.evaluate(UNBLOCK_AUDIO)
+    page.click('.rblocked [data-act="rstart"]')
+    page.wait_for_selector(".pad", timeout=4000)
+    page.wait_for_function(
+        "() => !/準備/.test(document.body.innerText)", timeout=5000)
+
+
+def test_rhythm_stall_watchdog(page):
+    """練習中に音の時計が止まったら, 練習を止めてやり直しの案内を出す."""
+    goto(page)
+    set_settings(page, bpm=120, bars=8, pattern="q")
+    goto(page, "rhythm")
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector(".pad")
+    page.evaluate(BLOCK_AUDIO)
+    page.wait_for_selector(".rblocked", timeout=5000)
+    assert page.evaluate("async () => (await import('./js/rhythm.js')).currentSession()") is None
+    page.evaluate(UNBLOCK_AUDIO)
+
+
 def test_calibration(page):
     """キャリブレーションで測定した値を保存すると, 設定の遅延補正に反映される."""
     goto(page, "calibrate")
