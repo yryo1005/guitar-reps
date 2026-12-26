@@ -18,6 +18,7 @@ import {
 } from './rhythm.js';
 import { renderHome, handleHomeClick } from './views/home.js';
 import { renderBook, handleBookClick, handleBookKey } from './book.js';
+import { renderPositions, handlePositionsClick, closePositionsOverlay } from './positions.js';
 import { renderProgress, handleProgressClick } from './views/progress.js';
 import { renderSettings, handleSettingsClick, importFile } from './views/settings.js';
 
@@ -50,6 +51,7 @@ function setNav(p) {
  * @returns {void}
  */
 function route() {
+  closePositionsOverlay();
   stopQuiz();
   stopRhythm();
   const r = currentRoute();
@@ -57,6 +59,7 @@ function route() {
   window.scrollTo(0, 0);
   if (MODES[r]) { setNav('home'); startQuiz(r, view); return; }
   if (r === 'rhythm' || r === 'score') { setNav('home'); openRhythm(r === 'score'); renderRhythmSetup(view); return; }
+  if (r === 'positions') { setNav('home'); renderPositions(view, new URLSearchParams(location.hash.split('?')[1] || '')); return; }
   if (r === 'book') { setNav('home'); renderBook(view, new URLSearchParams(location.hash.split('?')[1] || '').get('m')); return; }
   if (r === 'progress') { setNav('progress'); renderProgress(view); return; }
   if (r === 'settings') { setNav('settings'); renderSettings(view); return; }
@@ -77,6 +80,8 @@ function onViewClick(e) {
   if (MODES[r]) { quizClick(e); return; }
   if (r === 'rhythm' || r === 'score' || r === 'calibrate') { handleRhythmClick(e); return; }
   if (r === 'book') { handleBookClick(e); return; }
+  if (r === 'positions' && e.target.closest('[data-act="pos-back"]') && history.length > 1) { e.preventDefault(); history.back(); return; }
+  if (r === 'positions') { const box = view.querySelector('.posbox'); if (box) handlePositionsClick(e, box); return; }
   if (r === 'progress') { handleProgressClick(e, view); return; }
   if (r === 'settings') { handleSettingsClick(e, view); return; }
   if (!r) handleHomeClick(e, view);
@@ -112,6 +117,7 @@ for (const type of ['pointerup', 'pointercancel']) {
   });
 }
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.querySelector('.posov')) { closePositionsOverlay(); return; }
   if (currentRoute() === 'book' && handleBookKey(e)) { e.preventDefault(); return; }
   const hand = TAP_KEYS[e.code];
   if (!isRunning() || e.repeat || !hand) return;

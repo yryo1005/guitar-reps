@@ -6,6 +6,7 @@ import { MODES, TIME_GOAL } from './modes/index.js';
 import { S, state, recordAnswer, pushRound, setForceExplain } from './store.js';
 import { fretboard } from './fretboard.js';
 import { esc, pct, accColor } from './ui.js';
+import { openPositionsOverlay } from './positions.js';
 
 /** 正解・不正解のときに次の問題へ進むまでの待ち時間（ms）． */
 const WAIT_OK = 750;
@@ -233,6 +234,7 @@ export function handleClick(e) {
   if (a === 'submit' && quiz.sel.size) { answer([...quiz.sel]); return true; }
   if (a === 'replay' && quiz.def.play) { quiz.def.play(quiz.q); return true; }
   if (a === 'next') { skipWait(); return true; }
+  if (a === 'column' && quiz.def.column) { openPositionsOverlay(quiz.def.column(quiz.q)); return true; }
   if (a === 'hint') { showHint(); return true; }
   return false;
 }
@@ -272,7 +274,8 @@ function render() {
     <div class="fbmsg ${fb ? (fb.hint ? 'hintmsg' : fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
     ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}${fb.fig || ''}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
     ${fb && fb.hint && !fb.extra ? '<button class="next" data-act="next">次へ ▶</button>' : ''}
-    ${v.body || ''}`;
+    ${v.body || ''}
+    ${quiz.def.column ? '<button class="colbtn" data-act="column">🗺 スケールのポジション表</button>' : ''}`;
 }
 
 /**

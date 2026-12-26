@@ -349,7 +349,10 @@ def test_calibration(page):
     page.click('[data-act="calstart"]')
     page.wait_for_selector(".pad")
     tap_session(page, 100, 0.0, 16)
-    page.wait_for_selector('[data-act="calsave"]', timeout=8000)
+    try:
+        page.wait_for_selector('[data-act="calsave"]', timeout=8000)
+    except Exception:
+        raise AssertionError("calsave が出ない: " + page.inner_text("#view")[:400])
     shot(page, "33_calibration_result")
     v = int(page.get_attribute('[data-act="calsave"]', "data-v"))
     page.click('[data-act="calsave"]')
@@ -1545,3 +1548,63 @@ def test_explain_only_when_wrong_and_tap_to_next(page):
         if seen == {"ok", "ng"}:
             break
     assert seen == {"ok", "ng"}
+
+
+def test_scale_positions_shapes(page):
+    """スケールのポジションは, 定番の形（各弦2音のペンタ, ペンタ＋2音の7音スケール）になる."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const m = await import('./js/positions.js');
+            const rows = p => [1, 2, 3, 4, 5, 6].map(s => p.pts.filter(q => q.s === s).map(q => q.f).sort((a, b) => a - b).join(','));
+            return {
+                pmin: m.scalePositions('pmin', 9).map(rows),
+                major: m.scalePositions('major', 9).map(rows),
+                minor1: rows(m.scalePositions('minor', 9)[0]),
+                shapes: m.scalePositions('major', 9).map(p => p.shape)
+            };
+        }"""
+    )
+    # A マイナー・ペンタのポジション1（5F）とポジション4（開放）
+    assert res["pmin"][0] == ["5,8", "5,8", "5,7", "5,7", "5,7", "5,8"]
+    assert res["pmin"][3] == ["0,3", "1,3", "0,2", "0,2", "0,3", "0,3"]
+    # A メジャーの E フォーム（4〜7F）と A ナチュラル・マイナーのポジション1
+    assert res["major"][0] == ["4,5,7", "5,7", "4,6,7", "4,6,7", "4,5,7", "4,5,7"]
+    assert res["minor1"] == ["5,7,8", "5,6,8", "4,5,7", "5,7", "5,7,8", "5,7,8"]
+    assert res["shapes"] == ["E", "D", "C", "A", "G"]
+    # 7音のスケールのポジションは, どれも 6弦×2〜3音で, 同じ音を2度置かない
+    for p in res["major"]:
+        n = sum(len(r.split(",")) for r in p)
+        assert 15 <= n <= 18, p
+
+
+def test_scale_positions_page_and_overlay(page):
+    """ポジション表は単独ページで切り替えられ, スケール練習からは問題を保ったまま重ねて開ける."""
+    goto(page, "positions?t=pmin&k=9")
+    page.wait_for_selector(".poscol")
+    assert page.locator(".postabs button").count() == 4
+    assert page.locator(".pos").count() == 5
+    assert "A マイナー・ペンタトニック" in page.locator(".poscol h2").text_content()
+    page.click('[data-act="pos-t"][data-v="major"]')
+    page.click('[data-act="pos-k"][data-v="0"]')
+    assert "C メジャー・スケール" in page.locator(".poscol h2").text_content()
+    assert page.locator(".pos svg.fb .mk.add").count() > 0
+    page.click('[data-act="pos-l"][data-v="name"]')
+    assert page.locator(".pos svg.fb .mk text", has_text="F").count() > 0
+    shot(page, "95_scale_positions", full=True)
+    # スケール練習から開く: 問題のスケールとキーで開き, 閉じると同じ問題に戻る
+    goto(page, "scale")
+    prompt = page.locator(".prompt").text_content()
+    page.click('[data-act="column"]')
+    page.wait_for_selector(".posov .poscol")
+    key = prompt.split(" ")[0]
+    assert page.locator(".posov h2").text_content().startswith(key)
+    page.click('[data-act="pos-close"]')
+    assert page.locator(".posov").count() == 0
+    assert page.locator(".prompt").text_content() == prompt
+    page.click('[data-act="column"]')
+    page.keyboard.press("Escape")
+    assert page.locator(".posov").count() == 0
+    # 教本からリンクで開ける
+    goto(page, "book?m=scale")
+    assert page.locator('.bkcard a[href^="#/positions"]').count() == 1

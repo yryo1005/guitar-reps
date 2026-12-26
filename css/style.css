@@ -424,3 +424,29 @@ h2.favh { color: var(--accent); }
 svg.circle .shape { fill: rgba(242, 210, 122, .12); stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
 .bkin .bkscore { background: var(--bg); border-radius: 12px; padding: 6px 4px; }
 .bkin .bkfb + .figcap + .bkfb { margin-top: 14px; }
+
+/* コラム：スケールのポジション */
+.colbtn { display: block; width: 100%; margin: 12px 0 4px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
+.posov { position: fixed; inset: 0; z-index: 50; background: #000a; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.posovin { max-width: 560px; margin: 0 auto; min-height: 100%; background: var(--bg); padding: 12px 14px 40px; }
+body.noscroll { overflow: hidden; }
+.postitle { flex: 1; font-size: 16px; }
+.qtop button.quit { background: none; border: 0; color: var(--sub); font-size: 15px; cursor: pointer; padding: 6px 0; }
+.poscol h2 { font-size: 17px; margin: 14px 0 6px; }
+.poscol .seg { justify-content: flex-start; margin-bottom: 6px; }
+.poscol .poskeys button { min-width: 40px; }
+.poslab { display: flex; align-items: center; gap: 8px; }
+.poslab .seg { margin: 0; }
+.posintro p { color: var(--sub); font-size: 14px; line-height: 1.7; margin: 6px 0; }
+.posintro b { color: var(--text); }
+.posall { margin-top: 8px; }
+.poslegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin: 8px 0 4px; }
+.poslegend span { display: inline-flex; align-items: center; gap: 5px; }
+.lg { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.lg.root { background: var(--root); }
+.lg.tone { background: #e8e8e8; }
+.lg.add { background: #e8e8e8; box-shadow: 0 0 0 2px var(--accent); }
+.pos { margin-top: 12px; }
+.pos h3 { font-size: 15px; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+.pos h3 span { font-size: 12px; color: var(--sub); font-weight: 400; }
+svg.fb .mk.add circle { fill: #e8e8e8; stroke: var(--accent); stroke-width: 3; }

@@ -174,6 +174,15 @@ export const scale = {
     q.wrong = null;
     return null;
   },
+
+  /**
+   * コラム「スケールのポジション」で最初に表示するスケールとキー．
+   * @param {object} q 問題
+   * @returns {{t:string, k:number}} スケールの種類とキー
+   */
+  column(q) {
+    return { t: q.type, k: q.pc };
+  },
   id: 'scale', cat: 'scale', name: 'スケール', ic: '🎼', desc: 'ルートの位置からスケールを順番にタップ（上って下る）',
   assist: () => (S().scaleNames ? '音名表示' : ''),
 
