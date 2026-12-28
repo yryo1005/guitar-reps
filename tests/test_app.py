@@ -1698,3 +1698,36 @@ def test_cutout_boards_mark_string2(page):
     rows = page.locator(".explain svg.qshape .mc").all_text_contents()
     b2 = page.locator(".explain svg.qshape .mc.b2").all_text_contents()
     assert b2 == (["2弦"] if "2弦" in rows else []), (rows, b2)
+
+
+def test_ear_explain_plays_sound(page):
+    """耳で度数の解説で, 正解と選んだ音程を順に・同時に鳴らせ, 半音の帯のマスでも鳴らせる. 鳴らすと自動で次へ進まない."""
+    goto(page)
+    set_settings(page, explain=True, sound=True)
+    goto(page, "ear")
+    page.evaluate("""() => {
+        window.__src = 0;
+        const orig = AudioContext.prototype.createBufferSource;
+        AudioContext.prototype.createBufferSource = function () { window.__src++; return orig.call(this); };
+    }""")
+    # 正解でないボタンを押す（正解すると解説は出ない）
+    btns = page.locator(".ans")
+    for i in range(btns.count()):
+        page.locator(".ans").nth(i).click()
+        page.wait_for_selector(".fbmsg.ok, .fbmsg.ng")
+        if page.locator(".fbmsg.ng").count():
+            break
+        page.wait_for_selector(".fbmsg.ok", state="detached", timeout=3000)
+    page.wait_for_selector(".explain .sndbox")
+    assert page.locator(".sndrow.ok .sndbtn").count() == 2
+    assert page.locator(".sndrow.ng .sndbtn").count() == 2
+    n0 = page.evaluate("window.__src")
+    page.locator('.sndrow.ok [data-snd^="harm:"]').click()
+    page.locator('.sndrow.ng [data-snd^="seq:"]').click()
+    page.locator('svg.strip g.snd').nth(6).click()
+    assert page.evaluate("window.__src") - n0 == 6
+    shot(page, "99_ear_sound_explain", full=True)
+    page.wait_for_timeout(4500)                       # 解説の最短の待ち時間を過ぎても次へ進まない
+    assert page.locator(".explain .sndbox").count() == 1
+    page.click('[data-act="next"]')
+    page.wait_for_selector(".explain", state="detached")

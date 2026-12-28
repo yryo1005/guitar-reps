@@ -26,6 +26,7 @@ function semiLabel(semi) {
  * @param {number[]} [opts.span] 括弧で結ぶ2つの半音数（[0, 7] など）
  * @param {string} [opts.caption] 図の下の説明
  * @param {string} [opts.head] 図の上の見出し（省略時は長・短の見分け方）
+ * @param {boolean} [opts.play] マスを押すと R からその音程を鳴らせるようにするなら true（R のマスを除く）
  * @returns {string} HTML 文字列
  */
 export function semitoneStrip(opts = {}) {
@@ -41,8 +42,10 @@ export function semitoneStrip(opts = {}) {
     const x = pad + i * cw;
     const sc = MAJOR_SEMIS.includes(i) ? 'sc' : 'off';
     const mk = marks[i] ? ' ' + marks[i] : '';
+    if (opts.play && i > 0) g += `<g class="snd" data-snd="seq:${i}" role="button" aria-label="${esc(top[i])} を鳴らす">`;
     g += `<rect class="cell ${sc}${mk}" x="${x + 1}" y="16" width="${cw - 2}" height="30" rx="5"/>`;
     g += `<text class="cl${mk}" x="${x + cw / 2}" y="35">${esc(top[i])}</text>`;
+    if (opts.play && i > 0) g += '</g>';
     g += `<text class="cb" x="${x + cw / 2}" y="60">${esc(bottom[i])}</text>`;
   }
   const head = opts.head || '明るい枠＝メジャー・スケールの音（長・完全）．その半音下が短・減';
@@ -186,12 +189,26 @@ export function questionShapeFigure(r, t, iv) {
  * @param {{r:{s:number,f:number}, t:{s:number,f:number}}|null} [pos] 出題された R と ● の位置（あれば先頭に描く）
  * @returns {string} HTML 文字列
  */
-export function intervalFigure(iv, wrong = null, pos = null) {
+export function intervalFigure(iv, wrong = null, pos = null, play = false) {
   const semis = iv === 0 ? 12 : iv;
   const marks = { 0: 'root', [semis]: 'ok' };
   if (wrong != null && wrong !== iv) marks[wrong === 0 ? 12 : wrong] = 'ng';
   const q = pos ? questionShapeFigure(pos.r, pos.t, iv) : '';
-  return q + semitoneStrip({ marks, span: [0, semis] }) + shapeFigure(iv);
+  const caption = play ? 'マスを押すと，同じ R からその音程を鳴らす．' : undefined;
+  return q + semitoneStrip({ marks, span: [0, semis], play, caption }) + shapeFigure(iv);
+}
+
+/**
+ * 解説で音程を聞き比べるボタンを作る（正解の音程を順に・同時に．間違えたときは選んだ音程も）．
+ * @param {number} iv 正解の音程（0〜11．0 は1オクターブ）
+ * @param {number|null} [wrong] 間違えて選んだ音程
+ * @returns {string} HTML 文字列
+ */
+export function soundButtons(iv, wrong = null) {
+  const semi = x => (x === 0 ? 12 : x);
+  const row = (x, cls, who) => `<div class="sndrow ${cls}"><span>${who} ${esc(IV[x].k)}</span>` +
+    `<button class="sndbtn" data-snd="seq:${semi(x)}">▶ 順に</button><button class="sndbtn" data-snd="harm:${semi(x)}">▶ 同時に</button></div>`;
+  return `<div class="sndbox">${row(iv, 'ok', '正解')}${wrong != null && wrong !== iv ? row(wrong, 'ng', '選んだ') : ''}</div>`;
 }
 
 /**

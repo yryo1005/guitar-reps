@@ -227,6 +227,12 @@ export function handleClick(e) {
     else answer(btn.dataset.v);
     return true;
   }
+  const snd = e.target.closest('[data-snd]');
+  if (snd && quiz.fb && quiz.def.sound) {          // 解説の聞き比べ：鳴らし，自動で次へ進むのを止める
+    clearTimeout(timer);
+    quiz.def.sound(quiz.q, snd.dataset.snd);
+    return true;
+  }
   if (quiz.fb && e.target.closest('.explain')) { skipWait(); return true; }   // 解説のどこを押しても次へ
   const act = e.target.closest('[data-act]');
   if (!act) return false;
@@ -272,7 +278,7 @@ function render() {
     ${v.board ? `<div class="fbwrap">${fretboard(v.board)}</div>` : ''}
     ${v.under || ''}
     <div class="fbmsg ${fb ? (fb.hint ? 'hintmsg' : fb.ok ? 'ok' : 'ng') : ''}" role="status">${msg}</div>
-    ${fb && fb.extra ? `<div class="explain">${esc(fb.extra).replace(/\n/g, '<br>')}${fb.fig || ''}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
+    ${fb && fb.extra ? `<div class="explain">${fb.pre || ''}${esc(fb.extra).replace(/\n/g, '<br>')}${fb.fig || ''}<button class="next" data-act="next">次へ ▶</button></div>` : ''}
     ${fb && fb.hint && !fb.extra ? '<button class="next" data-act="next">次へ ▶</button>' : ''}
     ${v.body || ''}
     ${quiz.def.column ? '<button class="colbtn" data-act="column">🗺 スケールのポジション表</button>' : ''}`;

@@ -4,7 +4,7 @@
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
 import { NATURAL, stepGuide, stepPath } from '../assist.js';
-import { intervalFigure, shapeLines, semitoneStrip, shapeFigure } from '../figures.js';
+import { intervalFigure, shapeLines, semitoneStrip, shapeFigure, soundButtons } from '../figures.js';
 import { N_SHARP, N_FLAT, N_JA } from '../music.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
@@ -360,6 +360,18 @@ export const ear = {
   },
 
   /**
+   * 解説の聞き比べ：問題と同じ1つ目の音から，指定の音程を順に（seq）または同時に（harm）鳴らす．
+   * @param {object} q 問題
+   * @param {string} v 'seq:半音数' または 'harm:半音数'
+   * @returns {void}
+   */
+  sound(q, v) {
+    const [kind, semi] = v.split(':');
+    pluck(q.base);
+    pluck(q.base + +semi, kind === 'harm' ? 0 : 0.6);
+  },
+
+  /**
    * 問題の表示時に音を鳴らす．
    * @param {object} q 問題
    * @returns {void}
@@ -392,7 +404,7 @@ export const ear = {
     this.play(q);
     const val = +v;
     if (!S().explain) return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: earExplain(q.iv, val) + '\n' + shapeLines(q.iv), fig: intervalFigure(q.iv, val) };
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra: earExplain(q.iv, val) + '\n' + shapeLines(q.iv), pre: soundButtons(q.iv, val), fig: intervalFigure(q.iv, val, null, true) };
   },
 
   /**
