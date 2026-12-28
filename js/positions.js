@@ -167,11 +167,12 @@ export function positionsHtml() {
     const lo = Math.max(0, p.lo - 1), hi = p.hi + 1;
     const marks = p.pts.map(q => markOf(q, t, k));
     return `<div class="pos"><h3>ポジション${p.no}<span>${esc(p.shape)} フォーム・${p.lo === 0 ? '開放' : p.lo + 'F'}〜${p.hi}F</span></h3>
-      <div class="fbwrap">${fretboard({ marks, min: lo, max: hi, allStrings: true })}</div></div>`;
+      <div class="fbwrap">${fretboard({ marks, min: lo, max: hi, allStrings: true, mark2: true })}</div></div>`;
   }).join('');
   const legend = t === 'major' || t === 'minor'
     ? '<span><i class="lg root"></i>ルート</span><span><i class="lg tone"></i>ペンタの音</span><span><i class="lg add"></i>足した2音</span>'
     : '<span><i class="lg root"></i>ルート</span><span><i class="lg tone"></i>スケールの音</span>';
+  const legend2 = `${legend}<span><i class="lg s2"></i>2弦</span>`;
   return `
     <div class="poscol">
       <div class="seg postabs">${tabs}</div>
@@ -181,7 +182,7 @@ export function positionsHtml() {
       <div class="posintro">${introOf(t)}</div>
       <div class="fbwrap posall">${fretboard({ marks: all.map(q => markOf(q, t, k, true)), min: 0, max: maxF, allStrings: true })}</div>
       <div class="figcap">指板全体（0〜${maxF}F）．下の5つのポジションを並べると，この図になる．</div>
-      <div class="poslegend">${legend}</div>
+      <div class="poslegend">${legend2}</div>
       ${boards}
     </div>`;
 }

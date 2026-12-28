@@ -21,6 +21,7 @@ const PAD_L_LABELS = 24;
  * @param {number[]} [opts.tapStrings] タップできる弦（省略時は設定の弦）
  * @param {number[]} [opts.muted] ミュート（×）表示する弦
  * @param {boolean} [opts.allStrings] 設定で除外した弦も暗くしないなら true
+ * @param {boolean} [opts.mark2] 2弦をオレンジで描くなら true（指板の一部を切り抜いた図で，どの弦かを一目で分かるようにする）
  * @param {number} [opts.min] 表示する最小フレット（省略時は設定の範囲）
  * @param {number} [opts.max] 表示する最大フレット（省略時は設定の範囲）
  * @returns {string} SVG の文字列
@@ -47,7 +48,7 @@ export function fretboard(opts = {}) {
   });
   for (let s = 1; s <= 6; s++) {
     const on = opts.allStrings || S().strings.includes(s);
-    const cls = opts.hiString === s ? 'hi' : (on ? '' : 'dim');
+    const cls = opts.hiString === s ? 'hi' : (on ? (opts.mark2 && s === 2 ? 'b2' : '') : 'dim');
     g += `<line class="str ${cls}" x1="${pl}" y1="${sy(s)}" x2="${width - PAD_L}" y2="${sy(s)}" stroke-width="${(1 + (s - 1) * 0.4).toFixed(1)}"/>`;
   }
   if (S().openLabels) g += openLabels(sy);

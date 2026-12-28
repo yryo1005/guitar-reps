@@ -1679,3 +1679,22 @@ def test_natural_only_keeps_button_layout(page):
         assert page.locator(".fbmsg.ok, .fbmsg.ng").count() == 0, mode
         if mode == "note":
             shot(page, "96_natural_only_layout")
+
+
+def test_cutout_boards_mark_string2(page):
+    """指板を切り抜いた図（教本, ポジション表, 問題の形）では2弦をオレンジにし, 出題の指板では変えない."""
+    goto(page, "book?m=scale")
+    page.wait_for_selector(".bkcard svg.fb")
+    assert page.locator(".bkcard svg.fb .str.b2").count() >= 1
+    goto(page, "positions?t=pmin&k=9")
+    assert page.locator(".pos svg.fb .str.b2").count() == 5
+    assert page.locator(".posall svg.fb .str.b2").count() == 0
+    color = page.evaluate("getComputedStyle(document.querySelector('.pos svg.fb .str.b2')).stroke")
+    assert color == "rgb(255, 154, 60)", color
+    goto(page, "interval")
+    assert page.locator("svg.fb .str.b2").count() == 0
+    page.click(".hintbtn")
+    page.wait_for_selector(".explain svg.qshape")
+    rows = page.locator(".explain svg.qshape .mc").all_text_contents()
+    b2 = page.locator(".explain svg.qshape .mc.b2").all_text_contents()
+    assert b2 == (["2弦"] if "2弦" in rows else []), (rows, b2)

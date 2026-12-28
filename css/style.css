@@ -458,3 +458,9 @@ svg.fb .mk.add circle { fill: #e8e8e8; stroke: var(--accent); stroke-width: 3; }
 .scorewin { position: relative; width: 100%; overflow: hidden; }
 .scoreslide { transition: transform .35s ease; will-change: transform; }
 .scoreslide svg.score { display: block; width: 100%; height: auto; }
+
+/* 指板を切り抜いた図では2弦をオレンジにして，どの弦かを一目で分かるようにする */
+svg.fb .str.b2 { stroke: #ff9a3c; stroke-width: 2.6; }
+svg.shapes .ms.b2 { stroke: #ff9a3c; stroke-width: 2; }
+svg.shapes .mc.b2 { fill: #ff9a3c; font-weight: 700; }
+.lg.s2 { width: 16px; height: 3px; border-radius: 2px; background: #ff9a3c; }

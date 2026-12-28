@@ -168,8 +168,9 @@ export function questionShapeFigure(r, t, iv) {
   let g = `<svg class="fig shapes qshape" viewBox="0 0 ${W} ${H}" role="img" aria-label="この問題の形">`;
   for (let i = 0; i < rows; i++) {
     const y = rowY(sTop + i);
-    g += `<line class="ms" x1="${ox}" y1="${y}" x2="${ox + w}" y2="${y}"/>`;
-    g += `<text class="mc" x="${ox - 16}" y="${y}">${sTop + i}弦</text>`;
+    const b2 = sTop + i === 2 ? ' b2' : '';
+    g += `<line class="ms${b2}" x1="${ox}" y1="${y}" x2="${ox + w}" y2="${y}"/>`;
+    g += `<text class="mc${b2}" x="${ox - 16}" y="${y}">${sTop + i}弦</text>`;
   }
   for (let c = 0; c <= cols; c++) g += `<line class="mf" x1="${ox + c * fw}" y1="${rowY(sTop) - 6}" x2="${ox + c * fw}" y2="${rowY(sTop + rows - 1) + 6}"/>`;
   g += `<g class="md root"><circle cx="${colX(r.f)}" cy="${rowY(r.s)}" r="8"/><text x="${colX(r.f)}" y="${rowY(r.s)}">R</text></g>`;

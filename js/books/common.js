@@ -26,7 +26,7 @@ export const NATURALS = [0, 2, 4, 5, 7, 9, 11];
  * @returns {string} HTML 文字列
  */
 export function board(marks, min, max, cap, muted) {
-  return `<div class="fbwrap bkfb">${fretboard({ marks, min, max, allStrings: true, muted })}</div>` +
+  return `<div class="fbwrap bkfb">${fretboard({ marks, min, max, allStrings: true, muted, mark2: true })}</div>` +
     (cap ? `<div class="figcap">${esc(cap)}</div>` : '');
 }
 
