@@ -7,7 +7,7 @@ import { S, save, pushRhythm, pushRound, addDay } from './store.js';
 import { getCtx, unlockAudio, whenRunning, click, endChime, eventAudioTime } from './audio.js';
 import { esc, seg } from './ui.js';
 import { PATTERNS, COUNT_IN, DRILL_BARS, BPM_LIMIT, REL_WIN, buildPlan, segmentAt } from './rhythm_plan.js';
-import { LEVELS, scoreSvg, cursorAt } from './notation.js';
+import { LEVELS, scoreSvg, cursorAt, SCORE_W, ROW_H } from './notation.js';
 
 export { PATTERNS };
 
@@ -600,22 +600,38 @@ function keyClass(s, key, now) {
   return now > rel.t + REL_WIN ? 'miss' : '';
 }
 
+/** 演奏中に見せる段数（今の2小節と，次の2小節）． */
+const WIN_ROWS = PAGE_BARS * 2;
+
 /**
- * 問題 si の譜面の1ページ（PAGE_BARS 小節）を描画する．
+ * 問題 si の譜面全体を描画する．4段分の窓から見せ，ページが進むと上へスライドさせる．
  * @param {number} si 問題の番号
- * @param {number} pg ページ番号
  * @param {number} now 現在時刻（秒）
  * @returns {void}
  */
-function renderScorePage(si, pg, now) {
+function renderScoreSeg(si, now) {
   const box = view.querySelector('.scorebox');
   const sg = sess.segs[si];
-  sess.page = `${si}-${pg}`;
+  sess.scoreSeg = si;
+  sess.page = -1;
   if (!box) return;
   if (!sg.score) { box.innerHTML = ''; return; }
-  const bars = sg.score.slice(pg * PAGE_BARS, (pg + 1) * PAGE_BARS);
-  const keyOf = (b, i) => `${si}-${pg * PAGE_BARS + b}-${i}`;
-  box.innerHTML = scoreSvg(bars, { keyOf, clsOf: (b, i) => keyClass(sess, keyOf(b, i), now), cursor: true });
+  const keyOf = (b, i) => `${si}-${b}-${i}`;
+  const svg = scoreSvg(sg.score, { keyOf, clsOf: (b, i) => keyClass(sess, keyOf(b, i), now), cursor: true });
+  box.innerHTML = `<div class="scorewin" style="aspect-ratio:${SCORE_W} / ${WIN_ROWS * ROW_H}"><div class="scoreslide">${svg}</div></div>`;
+}
+
+/**
+ * 表示するページ（窓の先頭の段 ÷ 2）を，スライドの動きを付けて切り替える．
+ * @param {number} si 問題の番号
+ * @param {number} pg ページ番号
+ * @returns {void}
+ */
+function slideTo(si, pg) {
+  sess.page = pg;
+  const sl = view.querySelector('.scorebox .scoreslide');
+  const n = sess.segs[si].score.length;
+  if (sl) sl.style.transform = `translateY(${-(pg * PAGE_BARS / n) * 100}%)`;
 }
 
 /**
@@ -636,8 +652,8 @@ function pageDone(s, si, pg, now) {
 }
 
 /**
- * 表示する譜面のページを決める．2段目の最後の拍に入り，そのページの音符をすべて弾き終えたら次のページにする
- * （遅くとも次の小節に入った時点で次のページになる）．
+ * 表示するページを決める．次の2小節は窓の下半分に見えているので，ページの最後の音符を弾き終えるまでは
+ * 今のページを窓の上半分に残し，弾き終えてから次のページへスライドする（次のページの小節に入る前には動かさない）．
  * @param {object} s セッション
  * @param {number} si 問題の番号
  * @param {number} now 現在時刻（秒）
@@ -648,30 +664,32 @@ export function scorePageAt(s, si, now) {
   const pb = (now - sg.playStart) / sg.spb;
   const nBars = sg.score ? sg.score.length : 0;
   const bar = pb < 0 ? -1 : Math.floor(pb / 4);
-  let pg = bar < 0 ? 0 : Math.floor(Math.min(bar, Math.max(nBars - 1, 0)) / PAGE_BARS);
-  if (bar >= 0 && pb - pg * PAGE_BARS * 4 >= PAGE_BARS * 4 - 1 && (pg + 1) * PAGE_BARS < nBars && pageDone(s, si, pg, now)) pg++;
+  const last = Math.max(Math.ceil(nBars / PAGE_BARS) - 1, 0);
+  let pg = bar < 0 ? 0 : Math.min(Math.floor(bar / PAGE_BARS), last);
+  while (pg > 0 && !pageDone(s, si, pg - 1, now)) pg--;
   return pg;
 }
 
 /**
- * 演奏中の譜面（ページめくり，カーソル，叩かずに過ぎた音符の色）を更新する．
- * ページは scorePageAt() で決める．
+ * 演奏中の譜面（スライド，カーソル，叩かずに過ぎた音符の色）を更新する．
  * @param {number} si 現在の問題の番号
  * @param {number} now 現在時刻（秒）
  * @returns {void}
  */
 function updateScore(si, now) {
   const sg = sess.segs[si];
+  if (sess.scoreSeg !== si) renderScoreSeg(si, now);
+  if (!sg.score) return;
   const pb = (now - sg.playStart) / sg.spb;
-  const nBars = sg.score ? sg.score.length : 0;
+  const nBars = sg.score.length;
   const bar = pb < 0 ? -1 : Math.floor(pb / 4);
   const pg = scorePageAt(sess, si, now);
-  if (sess.page !== `${si}-${pg}`) renderScorePage(si, pg, now);
+  if (sess.page !== pg) slideTo(si, pg);
   const cur = view.querySelector('.scorebox .cur');
   if (cur) {
     const after = bar >= nBars;
-    const row = (after ? nBars - 1 : bar) - pg * PAGE_BARS;
-    const show = bar >= 0 && row >= 0 && row < PAGE_BARS && (!after || si === sess.segs.length - 1 || now < sg.end + 0.3);
+    const row = after ? nBars - 1 : bar;
+    const show = bar >= 0 && (!after || si === sess.segs.length - 1 || now < sg.end + 0.3);
     const c = cursorAt(Math.max(row, 0), after ? 16 : show ? (pb - bar * 4) * 4 : 0);
     cur.setAttribute('x1', c.x); cur.setAttribute('x2', c.x);
     cur.setAttribute('y1', c.y1); cur.setAttribute('y2', c.y2);
@@ -717,7 +735,7 @@ function renderPlay() {
     ${pads}
     <p class="muted rguide" style="text-align:center">${esc(patternGuide(sess.segs[0].pat))}</p>`;
   sess.shownSeg = 0;
-  if (sess.hasScore) renderScorePage(0, 0, 0);
+  if (sess.hasScore) { renderScoreSeg(0, 0); slideTo(0, 0); }
 }
 
 /**

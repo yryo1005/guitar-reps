@@ -700,7 +700,7 @@ def test_rhythm_score_session(page):
     assert page.locator('[data-k="rLevel"]').count() == 3
     page.click('[data-act="rstart"]')
     page.wait_for_selector(".scorebox svg.score")
-    assert page.locator(".scorebox svg.score .ln").count() == 2
+    assert page.locator(".scorebox svg.score .ln").count() == 4   # 4小節すべてを4段の窓に表示する
     n = page.evaluate(
         """async () => {
             const r = await import('./js/rhythm.js');
@@ -1611,32 +1611,54 @@ def test_scale_positions_page_and_overlay(page):
 
 
 def test_score_page_waits_for_last_notes(page):
-    """リズム譜のページは, 最後の拍の音符を弾き終えるまでめくらない（遅くとも次の小節でめくる）."""
+    """リズム譜は次の2小節を見せておき, ページの音符を弾き終えて次のページに入ってからスライドする."""
     goto(page)
     res = page.evaluate(
         """async () => {
             const r = await import('./js/rhythm.js');
             const spb = 0.5;
-            const tg = { t: 7.5 * spb, win: 0.1, d: null };            // 2小節目の4拍目の裏
-            const rel = { t: 7.75 * spb, done: false };                  // タイの終わり（離す時刻）
-            const s = { segs: [{ playStart: 0, spb, score: [[], [], [], []] }], tmap: new Map([['0-1-3', tg]]), relmap: new Map() };
+            const tg = { t: 7.75 * spb, win: 0.15, d: null };           // 2小節目の4拍目の最後の16分
+            const rel = { t: 8 * spb, done: false };                     // 小節線まで伸ばすタイの終わり
+            const s = { segs: [{ playStart: 0, spb, score: [[], [], [], [], []] }], tmap: new Map([['0-1-3', tg]]), relmap: new Map() };
             const out = {};
-            out.before = r.scorePageAt(s, 0, 6.5 * spb);                 // 最後の拍の前
-            out.pending = r.scorePageAt(s, 0, 7.2 * spb);                // 最後の拍，裏の音符がまだ
+            out.lastBeat = r.scorePageAt(s, 0, 7.5 * spb);               // 最後の拍：まだスライドしない
+            out.lateWin = r.scorePageAt(s, 0, 8 * spb + 0.01);           // 次の小節に入ったが，遅れて叩ける窓の中
+            out.missed = r.scorePageAt(s, 0, 7.75 * spb + 0.2);          // 叩かずに窓を過ぎた
             tg.d = 0;
-            out.hit = r.scorePageAt(s, 0, 7.6 * spb);                    // 叩いた後
-            tg.d = null;
-            out.passed = r.scorePageAt(s, 0, 7.5 * spb + 0.15);          // 叩かずに窓を過ぎた後
+            out.hit = r.scorePageAt(s, 0, 8 * spb + 0.01);               // 叩いた後に次の小節へ
             s.tmap = new Map(); s.relmap = new Map([['0-1-4', rel]]);
-            out.tie = r.scorePageAt(s, 0, 7.6 * spb);                    // タイを離す前
-            out.bar = r.scorePageAt(s, 0, 8.01 * spb);                   // 次の小節に入った
+            out.tie = r.scorePageAt(s, 0, 8 * spb + 0.1);                // タイを離す前
+            rel.done = true;
+            out.released = r.scorePageAt(s, 0, 8 * spb + 0.1);           // 離した後
             s.relmap = new Map();
-            out.rest = r.scorePageAt(s, 0, 7.05 * spb);                  // 最後の拍に音符が無い
-            out.last = r.scorePageAt(s, 0, 15.5 * spb);                  // 最後のページはそのまま
+            out.before = r.scorePageAt(s, 0, -1);                        // カウント中
+            out.page3 = r.scorePageAt(s, 0, 16.5 * spb);                 // 5小節目（最後のページ）
+            out.after = r.scorePageAt(s, 0, 21 * spb);                   // 終わった後
             return out;
         }"""
     )
-    assert res == {"before": 0, "pending": 0, "hit": 1, "passed": 1, "tie": 0, "bar": 1, "rest": 1, "last": 1}, res
+    assert res == {"lastBeat": 0, "lateWin": 0, "missed": 1, "hit": 1, "tie": 0, "released": 1,
+                   "before": 0, "page3": 2, "after": 2}, res
+
+
+def test_score_window_slides(page):
+    """演奏中のリズム譜は4段（今の2小節と次の2小節）を見せ, ページが進むと上へスライドする."""
+    goto(page)
+    set_settings(page, bpm=200, bars=4, pattern="score", rLevel=1, rRandom=False)
+    goto(page, "score")
+    page.click('[data-act="rstart"]')
+    page.wait_for_selector(".scorewin svg.score")
+    info = page.evaluate("""() => {
+        const w = document.querySelector('.scorewin').getBoundingClientRect();
+        const svg = document.querySelector('.scoreslide svg').getBoundingClientRect();
+        return { win: w.height, svg: svg.height, rows: document.querySelectorAll('.scoreslide svg .bar, .scoreslide svg g[data-bar]').length };
+    }""")
+    assert abs(info["svg"] - info["win"]) < 2, info          # 4小節すべてが4段の窓にちょうど収まる
+    shot(page, "97_score_window")
+    page.wait_for_function(
+        "() => (document.querySelector('.scoreslide').style.transform || '').includes('-50%')", timeout=15000)
+    shot(page, "98_score_window_slid")
+
 
 
 def test_natural_only_keeps_button_layout(page):

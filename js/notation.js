@@ -141,7 +141,7 @@ function randomFlags(bars, p, rnd) {
 
 /** 譜面の幅，1段の高さ，線の位置（段の上端から），符幹の長さ． */
 export const SCORE_W = 340;
-const ROW_H = 72;
+export const ROW_H = 72;
 const LINE_Y = 44;
 const STEM = 27;
 const LEFT = 8;

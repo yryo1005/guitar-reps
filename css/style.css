@@ -453,3 +453,8 @@ svg.fb .mk.add circle { fill: #e8e8e8; stroke: var(--accent); stroke-width: 3; }
 
 /* 幹音のみの設定で押せない音名ボタン（配置は12音のまま） */
 .ans.off { opacity: .25; cursor: not-allowed; }
+
+/* リズム譜：4段の窓（今の2小節と次の2小節）．ページが進むと上へスライドする */
+.scorewin { position: relative; width: 100%; overflow: hidden; }
+.scoreslide { transition: transform .35s ease; will-change: transform; }
+.scoreslide svg.score { display: block; width: 100%; height: auto; }
