@@ -3,13 +3,12 @@
  */
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
-import { noteButton } from '../ui.js';
 import { NATURAL, stepGuide, stepPath } from '../assist.js';
 import { intervalFigure, shapeLines, semitoneStrip, shapeFigure } from '../figures.js';
 import { N_SHARP, N_FLAT, N_JA } from '../music.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
-import { positions } from './fret.js';
+import { positions, noteButtons } from './fret.js';
 
 /**
  * 度数の回答ボタン（12択）の HTML を作る．
@@ -519,13 +518,6 @@ export const intervalNote = {
    * @returns {{prompt:string, board:null, under:string, hint:string, body:string}} 画面の構成要素
    */
   view(q, fb) {
-    const pcs = S().naturalOnly ? NATURAL : [...Array(12).keys()];
-    const buttons = pcs.map(pc => {
-      let cls = '';
-      if (fb && pc === q.t.pc) cls = 'ok';
-      else if (fb && pc === fb.val) cls = 'ng';
-      return `<button class="ans ${cls}" data-v="${pc}" ${fb ? 'disabled' : ''}>${noteButton(pc)}</button>`;
-    }).join('');
     const natural = q.root[1] === 0 && q.t.acc === 0;
     const path = fb && natural ? stepPath(q.t.rootPc, q.t.pc, q.dir) : null;
     return {
@@ -533,7 +525,7 @@ export const intervalNote = {
       board: null,
       under: stepGuide(path),
       hint: `${IV[q.iv].k}：半音${q.iv}個${q.dir > 0 ? '上' : '下'}`,
-      body: `<div class="grid4">${buttons}</div>`
+      body: noteButtons(q.t.pc, fb)
     };
   },
 

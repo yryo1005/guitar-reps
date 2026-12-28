@@ -20,18 +20,22 @@ export function positions() {
 }
 
 /**
- * 音名の回答ボタン（択一．幹音のみの設定では7音）の HTML を作る．
+ * 音名の回答ボタン（12音の択一）の HTML を作る．幹音のみの設定でも12音を同じ配置で並べ，
+ * 幹音以外は暗くして押せないようにする（設定によってボタンの位置が変わらないようにするため）．
  * @param {number} answerPc 正解のピッチクラス
  * @param {object|null} fb フィードバック（回答後のみ）
  * @returns {string} HTML 文字列
  */
 export function noteButtons(answerPc, fb) {
+  const usable = answerPcs();
   let h = '<div class="grid4">';
-  for (const pc of answerPcs()) {
+  for (let pc = 0; pc < 12; pc++) {
     let cls = '';
     if (fb && pc === answerPc) cls = 'ok';
     else if (fb && pc === fb.val) cls = 'ng';
-    h += `<button class="ans ${cls}" data-v="${pc}" ${fb ? 'disabled' : ''}>${noteButton(pc)}</button>`;
+    else if (!usable.includes(pc)) cls = 'off';
+    const off = fb || cls === 'off';
+    h += `<button class="ans ${cls}" data-v="${pc}" ${off ? 'disabled' : ''}${cls === 'off' ? ' aria-disabled="true"' : ''}>${noteButton(pc)}</button>`;
   }
   return h + '</div>';
 }

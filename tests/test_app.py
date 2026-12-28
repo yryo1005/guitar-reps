@@ -437,7 +437,7 @@ def test_beginner_note(page):
     shot(page, "61_home_assist")
     set_settings(page, perRound=10)
     goto(page, "note")
-    assert page.locator(".ans").count() == 7
+    assert page.locator(".ans").count() == 12 and page.locator(".ans:not(.off)").count() == 7
     assert page.locator("svg.fb .openlab").count() == 6
     assert page.locator("svg.fb .mk.land").count() > 0
     shot(page, "62_note_assist_question")
@@ -505,7 +505,7 @@ def test_note_fallback_when_no_candidates(page):
     goto(page)
     set_settings(page, naturalOnly=True, landmark="natural", strings=[6], min=0, max=3, openLabels=True)
     goto(page, "note")
-    assert page.locator(".ans").count() == 7
+    assert page.locator(".ans").count() == 12 and page.locator(".ans:not(.off)").count() == 7
     answer_once(page)
 
 
@@ -1113,7 +1113,7 @@ def test_interval_note_mode(page):
     goto(page)
     set_settings(page, naturalOnly=True, explain=True, stepGuide=True, perRound=10)
     goto(page, "interval-note")
-    assert page.locator(".ans").count() == 7
+    assert page.locator(".ans").count() == 12 and page.locator(".ans:not(.off)").count() == 7
     prompt = page.locator(".prompt").text_content()
     assert prompt[0] in "CDEFGAB" and prompt[1] == " " and prompt.endswith("は？"), prompt
     assert page.locator("svg.steps").count() == 1
@@ -1637,3 +1637,23 @@ def test_score_page_waits_for_last_notes(page):
         }"""
     )
     assert res == {"before": 0, "pending": 0, "hit": 1, "passed": 1, "tie": 0, "bar": 1, "rest": 1, "last": 1}, res
+
+
+def test_natural_only_keeps_button_layout(page):
+    """幹音のみでも音名ボタンは12音の同じ配置で, 幹音以外は暗く押せない."""
+    for mode in ("note", "interval-note"):
+        goto(page)
+        set_settings(page, naturalOnly=False)
+        goto(page, mode)
+        full = page.locator(".ans").evaluate_all("bs => bs.map(b => b.dataset.v)")
+        goto(page)
+        set_settings(page, naturalOnly=True)
+        goto(page, mode)
+        nat = page.locator(".ans").evaluate_all("bs => bs.map(b => b.dataset.v)")
+        assert full == nat == [str(i) for i in range(12)], mode
+        off = page.locator(".ans.off").evaluate_all("bs => bs.map(b => [b.dataset.v, b.disabled])")
+        assert off == [[v, True] for v in ("1", "3", "6", "8", "10")], mode
+        page.locator(".ans.off").first.click(force=True)
+        assert page.locator(".fbmsg.ok, .fbmsg.ng").count() == 0, mode
+        if mode == "note":
+            shot(page, "96_natural_only_layout")
