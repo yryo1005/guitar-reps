@@ -1608,3 +1608,32 @@ def test_scale_positions_page_and_overlay(page):
     # 教本からリンクで開ける
     goto(page, "book?m=scale")
     assert page.locator('.bkcard a[href^="#/positions"]').count() == 1
+
+
+def test_score_page_waits_for_last_notes(page):
+    """リズム譜のページは, 最後の拍の音符を弾き終えるまでめくらない（遅くとも次の小節でめくる）."""
+    goto(page)
+    res = page.evaluate(
+        """async () => {
+            const r = await import('./js/rhythm.js');
+            const spb = 0.5;
+            const tg = { t: 7.5 * spb, win: 0.1, d: null };            // 2小節目の4拍目の裏
+            const rel = { t: 7.75 * spb, done: false };                  // タイの終わり（離す時刻）
+            const s = { segs: [{ playStart: 0, spb, score: [[], [], [], []] }], tmap: new Map([['0-1-3', tg]]), relmap: new Map() };
+            const out = {};
+            out.before = r.scorePageAt(s, 0, 6.5 * spb);                 // 最後の拍の前
+            out.pending = r.scorePageAt(s, 0, 7.2 * spb);                // 最後の拍，裏の音符がまだ
+            tg.d = 0;
+            out.hit = r.scorePageAt(s, 0, 7.6 * spb);                    // 叩いた後
+            tg.d = null;
+            out.passed = r.scorePageAt(s, 0, 7.5 * spb + 0.15);          // 叩かずに窓を過ぎた後
+            s.tmap = new Map(); s.relmap = new Map([['0-1-4', rel]]);
+            out.tie = r.scorePageAt(s, 0, 7.6 * spb);                    // タイを離す前
+            out.bar = r.scorePageAt(s, 0, 8.01 * spb);                   // 次の小節に入った
+            s.relmap = new Map();
+            out.rest = r.scorePageAt(s, 0, 7.05 * spb);                  // 最後の拍に音符が無い
+            out.last = r.scorePageAt(s, 0, 15.5 * spb);                  // 最後のページはそのまま
+            return out;
+        }"""
+    )
+    assert res == {"before": 0, "pending": 0, "hit": 1, "passed": 1, "tie": 0, "bar": 1, "rest": 1, "last": 1}, res

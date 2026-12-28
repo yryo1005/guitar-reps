@@ -619,8 +619,43 @@ function renderScorePage(si, pg, now) {
 }
 
 /**
+ * ページの音符をすべて弾き終えたか（叩いた，または判定の窓を過ぎた．タイは離した，または窓を過ぎた）．
+ * @param {object} s セッション
+ * @param {number} si 問題の番号
+ * @param {number} pg ページ番号
+ * @param {number} now 現在時刻（秒）
+ * @returns {boolean} 弾き終えていれば true
+ */
+function pageDone(s, si, pg, now) {
+  const pre = [];
+  for (let b = pg * PAGE_BARS; b < (pg + 1) * PAGE_BARS; b++) pre.push(`${si}-${b}-`);
+  const onPage = k => pre.some(p => k.startsWith(p));
+  for (const [k, tg] of s.tmap) if (onPage(k) && tg.d === null && now <= tg.t + tg.win) return false;
+  for (const [k, rel] of s.relmap) if (onPage(k) && !rel.done && now <= rel.t + REL_WIN) return false;
+  return true;
+}
+
+/**
+ * 表示する譜面のページを決める．2段目の最後の拍に入り，そのページの音符をすべて弾き終えたら次のページにする
+ * （遅くとも次の小節に入った時点で次のページになる）．
+ * @param {object} s セッション
+ * @param {number} si 問題の番号
+ * @param {number} now 現在時刻（秒）
+ * @returns {number} ページ番号
+ */
+export function scorePageAt(s, si, now) {
+  const sg = s.segs[si];
+  const pb = (now - sg.playStart) / sg.spb;
+  const nBars = sg.score ? sg.score.length : 0;
+  const bar = pb < 0 ? -1 : Math.floor(pb / 4);
+  let pg = bar < 0 ? 0 : Math.floor(Math.min(bar, Math.max(nBars - 1, 0)) / PAGE_BARS);
+  if (bar >= 0 && pb - pg * PAGE_BARS * 4 >= PAGE_BARS * 4 - 1 && (pg + 1) * PAGE_BARS < nBars && pageDone(s, si, pg, now)) pg++;
+  return pg;
+}
+
+/**
  * 演奏中の譜面（ページめくり，カーソル，叩かずに過ぎた音符の色）を更新する．
- * 2段目の最後の拍に入ったら次のページへめくる．
+ * ページは scorePageAt() で決める．
  * @param {number} si 現在の問題の番号
  * @param {number} now 現在時刻（秒）
  * @returns {void}
@@ -630,8 +665,7 @@ function updateScore(si, now) {
   const pb = (now - sg.playStart) / sg.spb;
   const nBars = sg.score ? sg.score.length : 0;
   const bar = pb < 0 ? -1 : Math.floor(pb / 4);
-  let pg = bar < 0 ? 0 : Math.floor(Math.min(bar, Math.max(nBars - 1, 0)) / PAGE_BARS);
-  if (bar >= 0 && pb - pg * PAGE_BARS * 4 >= PAGE_BARS * 4 - 1 && (pg + 1) * PAGE_BARS < nBars) pg++;
+  const pg = scorePageAt(sess, si, now);
   if (sess.page !== `${si}-${pg}`) renderScorePage(si, pg, now);
   const cur = view.querySelector('.scorebox .cur');
   if (cur) {
