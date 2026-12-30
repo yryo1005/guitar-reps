@@ -4,7 +4,7 @@
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
 import { NATURAL, stepGuide, stepPath } from '../assist.js';
-import { intervalFigure, shapeLines, semitoneStrip, shapeFigure, soundButtons } from '../figures.js';
+import { intervalFigure, shapeLines, semitoneStrip, shapeFigure, soundButtons, inversionText, inversionFigure } from '../figures.js';
 import { N_SHARP, N_FLAT, N_JA } from '../music.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
@@ -237,8 +237,8 @@ export const interval = {
     const val = +v;
     if (!S().explain) return { ok: val === q.iv, val, msg: ivLabel(q.iv) };
     const near = (q.near || []).length > 1 ? '\n破線の丸：R の近くにある同じ音程の別の位置．' : '';
-    const extra = `${intervalQuality(q.iv)}\n${shapeText(q.r, q.t)}\n${shapeLines(q.iv)}${near}`;
-    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra, fig: intervalFigure(q.iv, val, { r: q.r, t: q.t }) };
+    const extra = `${intervalQuality(q.iv)}\n${inversionText(q.iv)}\n${shapeText(q.r, q.t)}\n${shapeLines(q.iv)}${near}`;
+    return { ok: val === q.iv, val, msg: ivLabel(q.iv), extra, fig: intervalFigure(q.iv, val, { r: q.r, t: q.t }) + inversionFigure(q.iv) };
   },
 
   /**

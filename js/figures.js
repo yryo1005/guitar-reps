@@ -228,3 +228,68 @@ export function chordFigure(type) {
   const semis = t.tones.map(x => x[0]).join('・');
   return semitoneStrip({ marks, top, head: '白＝構成音．明るい枠＝メジャー・スケールの音', caption: `${t.ja}：R から半音 ${semis} 個の音を重ねる．` });
 }
+
+/** C から半音ごとに並べた音名（C からの度数に合った表記）． */
+const FROM_C_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+/**
+ * 音程の転回（上下を入れ替えた音程）を求める．
+ * @param {number} iv 音程（1〜11）
+ * @returns {{k:string, ja:string, deg:number, inv:{k:string, ja:string, deg:number}}} 元の音程と転回した音程（deg は度数の数字）
+ */
+export function inversionOf(iv) {
+  const num = ja => +ja.replace(/\D/g, '');
+  const inv = iv === 6 ? { k: '♯4', ja: '増4度', deg: 4 } : { k: IV[12 - iv].k, ja: IV[12 - iv].ja, deg: num(IV[12 - iv].ja) };
+  return { k: IV[iv].k, ja: IV[iv].ja, deg: num(IV[iv].ja), inv };
+}
+
+/**
+ * 転回の説明（9の法則）を作る．C から上の音と，その音から上の C を例にする．
+ * @param {number} iv 音程（0〜11．0 は1オクターブ）
+ * @returns {string} 説明（1〜2行）
+ */
+export function inversionText(iv) {
+  if (iv === 0) return '転回（9の法則）：8度の上下を入れ替えると同じ音（1度）になる．8＋1＝9．';
+  const x = inversionOf(iv);
+  const to = FROM_C_NAMES[iv];
+  const swap = iv === 6 ? '減⇄増' : x.ja.startsWith('完全') ? '完全⇄完全' : x.ja.startsWith('長') ? '長⇄短' : '短⇄長';
+  return `転回（9の法則）：C→${to} は ${x.k}（${x.ja}），${to}→上の C は ${x.inv.k}（${x.inv.ja}）．` +
+    `度数は ${x.deg}＋${x.inv.deg}＝9，半音は ${iv}＋${12 - iv}＝12．性質は${swap}と入れ替わる．\n` +
+    `R より低い ● や「〜度下」は，転回した度数で数えると速い（${x.k} 下＝${x.inv.k} 上の音名）．`;
+}
+
+/**
+ * 転回の図：C→C♯→…→B と巡る12音の円に，C から上の音への弧（外側）と，その音から上の C への弧（内側）を描く．
+ * 2つの弧で円を1周する（半音の和が12，度数の和が9）．
+ * @param {number} iv 音程（1〜11）
+ * @returns {string} HTML 文字列（iv が 0 なら空文字）
+ */
+export function inversionFigure(iv) {
+  if (!iv) return '';
+  const x = inversionOf(iv);
+  const size = 320, c = size / 2, r = 112;
+  const ang = p => (p / 12) * Math.PI * 2 - Math.PI / 2;
+  const at = (p, rr) => ({ x: c + rr * Math.cos(ang(p)), y: c + rr * Math.sin(ang(p)) });
+  const f = n => n.toFixed(1);
+  const arc = (from, span, rr, cls) => {
+    const trim = span <= 1 ? 0.12 : 0.42;                 // 短い弧は端を詰めすぎない
+    const a = at(from + trim, rr), b = at(from + span - trim, rr);
+    return `<path class="arc ${cls}" d="M${f(a.x)} ${f(a.y)} A${rr} ${rr} 0 ${span > 6 ? 1 : 0} 1 ${f(b.x)} ${f(b.y)}" marker-end="url(#invArr-${cls})"/>`;
+  };
+  let g = `<svg class="circle invfig" viewBox="0 0 ${size} ${size}" role="img" aria-label="転回の図">`;
+  g += '<defs>' + ['up', 'back'].map(k => `<marker id="invArr-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah ${k}" d="M0 0 L10 5 L0 10 z"/></marker>`).join('') + '</defs>';
+  g += `<circle class="ring" cx="${c}" cy="${c}" r="${r}"/>`;
+  g += arc(0, iv, r + 26, 'up') + arc(iv, 12 - iv, r - 36, 'back');
+  for (let pc = 0; pc < 12; pc++) {
+    const q = at(pc, r);
+    const cls = pc === 0 ? 'root' : pc === iv ? 'ok' : '';
+    g += `<g class="cn ${cls}"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18"/><text x="${f(q.x)}" y="${f(q.y)}">${esc(FROM_C_NAMES[pc])}</text></g>`;
+  }
+  g += `<text class="sum" x="${c}" y="${c - 8}">${x.deg} ＋ ${x.inv.deg} ＝ 9</text>`;
+  g += `<text class="sum2" x="${c}" y="${c + 18}">半音 ${iv} ＋ ${12 - iv} ＝ 12</text>`;
+  g += '</svg>';
+  const to = FROM_C_NAMES[iv];
+  const leg = `<div class="invleg"><span class="up"><i></i>外側：C→${esc(to)}　<b>${esc(x.k)}</b>（${esc(x.ja)}・半音${iv}）</span>` +
+    `<span class="back"><i></i>内側：${esc(to)}→上の C　<b>${esc(x.inv.k)}</b>（${esc(x.inv.ja)}・半音${12 - iv}）</span></div>`;
+  return `<div class="figwrap">${g}${leg}<div class="figcap">C→C♯（D♭）→D→…→B と巡る円．2つの弧で円を1周するので，半音の和は12，度数の和は9になる．</div></div>`;
+}

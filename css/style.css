@@ -474,3 +474,18 @@ svg.shapes .mc.b2 { fill: #ff9a3c; font-weight: 700; }
 .sndbtn { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: 14px; cursor: pointer; }
 svg.strip g.snd { cursor: pointer; }
 svg.strip g.snd:active rect { opacity: .6; }
+
+/* 転回の図（9の法則） */
+svg.invfig { max-width: 320px; margin: 0 auto; }
+svg.invfig .cn { cursor: default; }
+svg.invfig .cn.root circle { fill: var(--root); stroke: var(--root); stroke-width: 1.5; } svg.invfig .cn.root text { fill: #111; }
+svg.invfig .arc { fill: none; stroke-width: 4; stroke-linecap: round; }
+svg.invfig .arc.up { stroke: var(--ok); } svg.invfig .ah.up { fill: var(--ok); }
+svg.invfig .arc.back { stroke: var(--accent); } svg.invfig .ah.back { fill: var(--accent); }
+svg.invfig .sum { fill: var(--text); font-size: 22px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+svg.invfig .sum2 { fill: var(--sub); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+.invleg { display: grid; gap: 4px; margin: 6px auto 2px; max-width: 320px; font-size: 13px; color: var(--text); }
+.invleg span { display: flex; align-items: center; gap: 8px; }
+.invleg i { width: 18px; height: 4px; border-radius: 2px; flex: none; }
+.invleg .up i { background: var(--ok); } .invleg .up b { color: var(--ok); }
+.invleg .back i { background: var(--accent); } .invleg .back b { color: var(--accent); }

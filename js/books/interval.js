@@ -1,7 +1,7 @@
 /**
  * 教本：度数のコース（度数当て，度数位置探し，度数で音名，耳で度数）．
  */
-import { semitoneStrip } from '../figures.js';
+import { semitoneStrip, inversionFigure } from '../figures.js';
 import { esc } from '../ui.js';
 import { C_NAMES, DEG_MARKS, MAJOR, NATURALS, board, table } from './common.js';
 
@@ -153,13 +153,14 @@ export const INTERVAL_BOOKS = {
       },
       {
         part: '使い方',
-        h: '上下をひっくり返す（転回）',
+        h: '上下をひっくり返す（転回）：9の法則',
         body: [
-          '2つの音の上下を入れ替えると，度数は<b>数字の和が9</b>，<b>半音の和が12</b>になる度数に変わる．',
-          '性質は<b>長↔短</b>，<b>完全↔完全</b>，<b>増↔減</b>と入れ替わる．例：C から上の E は M3，E から上の C は m6．',
-          'M2↔m7，m3↔M6，M3↔m6，P4↔P5．R より低い音を見たときや，下に数えるときに使える．'
+          '12音は C→C♯（D♭）→D→…→B→C と<b>円を巡る</b>．C から上の E までと，E から上の C までを足すと，ちょうど円を1周する．',
+          'そのため，2つの音の上下を入れ替えると，度数は<b>数字の和が9</b>，<b>半音の和が12</b>になる度数に変わる．C→E は M3，E→C は m6 で，3＋6＝9，4＋8＝12．',
+          '性質は<b>長↔短</b>，<b>完全↔完全</b>，<b>増↔減</b>と入れ替わる．M2↔m7，m3↔M6，M3↔m6，P4↔P5．',
+          'R より低い音を見たときや「〜度下」を数えるときは，転回した度数で上へ数えると速い．例：E の長3度下＝E の短6度上＝C．'
         ],
-        fig: semitoneStrip({ marks: { 0: 'root', 7: 'ok', 12: 'root' }, span: [7, 12], top: C_NAMES, bottom: DEG_MARKS, head: 'C→G は P5（半音7個）．G→上の C は P4（半音5個）' })
+        fig: inversionFigure(4)
       },
       {
         h: '覚える順番',

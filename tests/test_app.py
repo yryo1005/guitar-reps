@@ -1731,3 +1731,27 @@ def test_ear_explain_plays_sound(page):
     assert page.locator(".explain .sndbox").count() == 1
     page.click('[data-act="next"]')
     page.wait_for_selector(".explain", state="detached")
+
+
+def test_interval_inversion_rule(page):
+    """度数当ての解説と教本に, 9の法則（度数の和9, 半音の和12）を12音の円の図で示す."""
+    goto(page)
+    res = page.evaluate("""async () => {
+        const f = await import('./js/figures.js');
+        const out = [];
+        for (let iv = 1; iv < 12; iv++) { const x = f.inversionOf(iv); out.push([x.k, x.inv.k, x.deg + x.inv.deg]); }
+        return { out, m3: f.inversionText(4), tt: f.inversionText(6), oct: f.inversionText(0), fig: f.inversionFigure(4), none: f.inversionFigure(0) };
+    }""")
+    assert all(s == 9 for _, _, s in res["out"]), res["out"]
+    assert [a + "↔" + b for a, b, _ in res["out"]] == [
+        "m2↔M7", "M2↔m7", "m3↔M6", "M3↔m6", "P4↔P5", "♭5↔♯4", "P5↔P4", "m6↔M3", "M6↔m3", "m7↔M2", "M7↔m2"]
+    assert "C→E は M3（長3度），E→上の C は m6（短6度）" in res["m3"] and "4＋8＝12" in res["m3"] and "長⇄短" in res["m3"]
+    assert "増4度" in res["tt"] and "減⇄増" in res["tt"]
+    assert "8＋1＝9" in res["oct"]
+    assert "3 ＋ 6 ＝ 9" in res["fig"] and res["none"] == ""
+    goto(page, "interval")
+    page.click(".hintbtn")
+    page.wait_for_selector(".explain")
+    assert "9の法則" in page.locator(".explain").text_content()
+    goto(page, "book?m=interval")
+    assert page.locator(".bkcard svg.invfig").count() == 1
