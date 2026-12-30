@@ -3,7 +3,7 @@
  * ネットワーク優先で取得し，成功したらキャッシュを更新する．オフライン時のみキャッシュを返す．
  * （更新がすぐ反映されるよう，キャッシュ優先にはしない．）
  */
-const CACHE = 'guitar-reps-v18';
+const CACHE = 'guitar-reps-v19';
 const ASSETS = [
   './', './index.html', './css/style.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './js/main.js', './js/store.js', './js/music.js', './js/audio.js', './js/ui.js', './js/pick.js',

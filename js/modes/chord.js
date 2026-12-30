@@ -8,7 +8,7 @@ import { S, state } from '../store.js';
 import { strum, pluck } from '../audio.js';
 import { wpick, rand, shuffle } from '../pick.js';
 import { noteName, noteButton } from '../ui.js';
-import { allowedChordTypes, chordHintOn, chordFormula, chordTonesText, chordAssistLabel } from '../assist.js';
+import { allowedChordTypes, chordHintOn, chordFormula, chordTonesText, chordAssistLabel, naturalOnly } from '../assist.js';
 import { chordFigure } from '../figures.js';
 
 /** フォーム内の度数モードで並べる度数ボタン（半音数）． */
@@ -31,7 +31,7 @@ function availableVoicings() {
   let v = voicingsInRange(S().min, S().max);
   if (!v.length) v = voicingsInRange(0, 12);
   const types = allowedChordTypes([...new Set(v.map(x => x.type))]);
-  return v.filter(x => types.includes(x.type));
+  return naturalOnly(v.filter(x => types.includes(x.type)), x => x.rootPc);     // 幹音のみならルートを幹音に限る
 }
 
 /**
@@ -178,7 +178,7 @@ export const chordTones = {
     const items = [];
     for (const type of allowedChordTypes(Object.keys(CHORD_TYPES))) for (const by of bys) items.push({ type, by });
     const it = wpick(items, x => x.type + '|' + x.by, state.stats['chord-tones'], lastKey);
-    const pc = Math.floor(Math.random() * 12);
+    const pc = rand(naturalOnly([...Array(12).keys()]));
     const answer = it.by === 'n' ? chordPcs(pc, it.type) : CHORD_TYPES[it.type].tones.map(t => t[0]);
     return { key: it.type + '|' + it.by, pc, type: it.type, by: it.by, answer };
   },

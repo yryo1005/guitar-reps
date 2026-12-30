@@ -3,8 +3,8 @@
  */
 import { IV, IV_ORDER, midi, ivBetween } from '../music.js';
 import { state, S } from '../store.js';
-import { NATURAL, stepGuide, stepPath } from '../assist.js';
-import { intervalFigure, shapeLines, semitoneStrip, shapeFigure, soundButtons, inversionText, inversionFigure } from '../figures.js';
+import { NATURAL, stepGuide, stepPath, naturalOnly } from '../assist.js';
+import { intervalFigure, shapeLines, semitoneStrip, shapeFigure, soundButtons, inversionText, inversionFigure, inversionOf } from '../figures.js';
 import { N_SHARP, N_FLAT, N_JA } from '../music.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
@@ -171,7 +171,7 @@ function nearbyByInterval(r, P) {
  * @returns {{r:object, iv:number, groups:object}|null} 選んだルートと音程（見つからなければ null）
  */
 function pickRootAndInterval(mode, lastKey) {
-  const P = positions();
+  const P = naturalOnly(positions(), p => midi(p.s, p.f));       // 幹音のみなら R も ● も幹音に限る
   for (let tries = 0; tries < 40; tries++) {
     const r = rand(P);
     const groups = nearbyByInterval(r, P);
@@ -345,7 +345,8 @@ export const ear = {
    */
   gen(lastKey) {
     const iv = +wpick(IV_ORDER.map(String), k => k, state.stats.ear, lastKey);
-    const base = 45 + Math.floor(Math.random() * 16);
+    const bases = [...Array(16).keys()].map(i => 45 + i);
+    const base = rand(naturalOnly(bases.filter(m => !S().naturalOnly || NATURAL.includes((m + iv) % 12))));   // 幹音のみなら2音とも幹音
     return { key: String(iv), iv, base };
   },
 
@@ -574,11 +575,28 @@ export const intervalNote = {
     const wrongSemi = (val - low + 12) % 12;
     if (val !== q.t.pc && wrongSemi !== 0 && wrongSemi !== q.iv) marks[wrongSemi] = 'ng';
     const caption = q.dir > 0 ? '' : `下へ数える問題は，答えの ${spell(q.t.li, q.t.acc)}（左端）から上へ数えた形になる．`;
-    return semitoneStrip({ marks, bottom, span: [0, q.iv], caption }) + shapeFigure(q.iv);
+    return semitoneStrip({ marks, bottom, span: [0, q.iv], caption }) + shapeFigure(q.iv) + (q.dir < 0 ? this.downCircle(q, names) : '');
   },
 
   /**
-   * 回答後の解説（文字の数え方，半音の数，度数の種類）を作る．
+   * 下へ数える問題の転回の図．基準の音を円の一番上に置き，外側に「基準から上の答え」（転回した度数），
+   * 内側に「答えから上の基準」（出題の度数）を描く．
+   * @param {object} q 問題
+   * @param {string[]} names ピッチクラスごとの音名
+   * @returns {string} HTML 文字列
+   */
+  downCircle(q, names) {
+    const x = inversionOf(q.iv);
+    const span = 12 - q.iv;
+    const root = spell(q.root[0], q.root[1]);
+    const ans = spell(q.t.li, q.t.acc);
+    const name = i => (i === 0 ? root : i === span ? ans : names[(q.t.rootPc + i) % 12]);
+    const cap = `${root} の${IV[q.iv].ja}下は，${root} から${x.inv.ja}上と同じ音（${ans}）．下へ数えにくいときは，転回して上へ数える．`;
+    return inversionFigure(span, { name, outer: x.inv, inner: { k: x.k, ja: x.ja }, cap });
+  },
+
+  /**
+   * 回答後の解説（文字の数え方，半音の数，度数の種類．下へ数える問題は9の法則も）を作る．
    * @param {object} q 問題
    * @returns {string} 解説（複数行）
    */
@@ -593,6 +611,10 @@ export const intervalNote = {
     lines.push(`半音を数える：${root} から${word}へ半音${q.iv}個 → ${fix}`);
     lines.push(intervalQuality(q.iv).split('\n')[1]);
     lines.push(shapeLines(q.iv).split('\n')[0]);
+    if (q.dir < 0) {
+      const x = inversionOf(q.iv);
+      lines.push(`9の法則：${root} の${IV[q.iv].ja}下＝${root} の${x.inv.ja}上．度数は ${x.deg}＋${x.inv.deg}＝9，半音は ${q.iv}＋${12 - q.iv}＝12．下へ数えにくいときは，転回して上へ数える．`);
+    }
     return lines.join('\n');
   },
 

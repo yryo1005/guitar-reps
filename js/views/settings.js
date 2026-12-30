@@ -85,6 +85,17 @@ function landmarkSeg(s) {
 }
 
 /**
+ * 「幹音のみ」の項目名．モードによって幹音に限るもの（音，ルート，キー）が違うため書き分ける．
+ * @param {string|null} scope 対象のモード ID
+ * @returns {string} 項目名
+ */
+function naturalLabel(scope) {
+  if (['chord', 'chord-tones', 'chord-degree', 'circle'].includes(scope)) return '幹音のみ（ルートを幹音に）';
+  if (['diatonic', 'analysis'].includes(scope)) return '幹音のみ（キーを幹音に）';
+  return '幹音のみ（♯♭なし）';
+}
+
+/**
  * 初心者サポートのカードを作る．
  * @param {string|null} scope 対象のモード ID
  * @param {object} s 対象の実際の設定
@@ -95,7 +106,7 @@ function assistCard(scope, s) {
   const presetKeys = Object.keys(PRESETS.first.v).filter(k => !keys || keys.includes(k));
   const rows = [
     presetKeys.length ? `<div class="set"><label>おまかせ</label>${seg('set', 'assistPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.name]), currentPreset(s, keys))}</div>` : '',
-    row(scope, 'naturalOnly', '幹音のみ（♯♭なし）', seg('set', 'naturalOnly', [[true, 'ON'], [false, 'OFF']], s.naturalOnly)),
+    row(scope, 'naturalOnly', naturalLabel(scope), seg('set', 'naturalOnly', [[true, 'ON'], [false, 'OFF']], s.naturalOnly)),
     row(scope, 'landmark', '目印の音', landmarkSeg(s)),
     row(scope, 'stepGuide', '音の距離ガイド', seg('set', 'stepGuide', [[true, '表示'], [false, 'なし']], s.stepGuide)),
     row(scope, 'openLabels', '開放弦の音名', seg('set', 'openLabels', [[true, '表示'], [false, 'なし']], s.openLabels)),

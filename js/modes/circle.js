@@ -6,7 +6,7 @@ import { S, state } from '../store.js';
 import { pluck } from '../audio.js';
 import { wpick, rand } from '../pick.js';
 import { esc } from '../ui.js';
-import { spellTone } from '../assist.js';
+import { spellTone, naturalOnly } from '../assist.js';
 import { CIRCLE_SCALES, KEYS, circleLabel, usesFlats, circlePos, fifthsOrder } from '../theory.js';
 
 /** マイナー系のスケールで出題するルート（A，E，B，D，G，C，F）． */
@@ -100,7 +100,7 @@ export const circle = {
   gen(lastKey) {
     const type = wpick(Object.keys(CIRCLE_SCALES), t => t, state.stats.circle, lastKey);
     const minor = type === 'minor' || type === 'minPenta';
-    const root = rand(minor ? MINOR_ROOTS : KEYS);
+    const root = rand(naturalOnly(minor ? MINOR_ROOTS : KEYS));      // 幹音のみならルートを幹音に限る
     return { key: type, type, root, flat: usesFlats(root, type), answer: scalePcs(root, type) };
   },
 

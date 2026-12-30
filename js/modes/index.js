@@ -37,17 +37,17 @@ const COMMON_KEYS = ['perRound', 'smart'];
 /** 指板の音名を扱うモードで使う設定の項目． */
 const NOTE_KEYS = ['min', 'max', 'strings', 'naturalOnly', 'landmark', 'stepGuide', 'openLabels', 'explain'];
 /** 度数のモードで使う設定の項目． */
-const INTERVAL_KEYS = ['min', 'max', 'strings', 'openLabels', 'explain'];
+const INTERVAL_KEYS = ['min', 'max', 'strings', 'naturalOnly', 'openLabels', 'explain'];
 /** コードのモードで使う設定の項目． */
-const CHORD_KEYS = ['min', 'max', 'openLabels', 'explain', 'chordTypes', 'chordHint'];
+const CHORD_KEYS = ['min', 'max', 'naturalOnly', 'openLabels', 'explain', 'chordTypes', 'chordHint'];
 
 /** モードごとに設定画面へ表示する項目（モードの設定で使う項目だけを表示する）． */
 export const SETTING_USES = {
   note: NOTE_KEYS, find: NOTE_KEYS,
-  interval: INTERVAL_KEYS, 'interval-find': INTERVAL_KEYS, 'interval-note': ['naturalOnly', 'stepGuide', 'explain'], ear: ['explain'],
+  interval: INTERVAL_KEYS, 'interval-find': INTERVAL_KEYS, 'interval-note': ['naturalOnly', 'stepGuide', 'explain'], ear: ['naturalOnly', 'explain'],
   chord: CHORD_KEYS, 'chord-tones': CHORD_KEYS, 'chord-degree': CHORD_KEYS,
   scale: ['min', 'max', 'naturalOnly', 'openLabels', 'explain', 'scaleNames'],
-  diatonic: ['chordTypes', 'explain'], analysis: ['chordTypes', 'explain'], circle: ['scaleNames', 'explain']
+  diatonic: ['naturalOnly', 'chordTypes', 'explain'], analysis: ['naturalOnly', 'chordTypes', 'explain'], circle: ['naturalOnly', 'scaleNames', 'explain']
 };
 
 /**

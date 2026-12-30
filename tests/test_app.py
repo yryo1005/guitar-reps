@@ -1047,10 +1047,11 @@ def test_mode_preset_only_relevant_keys(page):
     goto(page, "settings?m=interval")
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
     own = stored(page)["settings"]["modes"]["interval"]
-    assert own == {"min": 0, "max": 7, "strings": [5, 6], "openLabels": True}
+    assert own == {"min": 0, "max": 7, "strings": [5, 6], "naturalOnly": True, "openLabels": True}
     assert page.locator('[data-k="assistPreset"][data-v="first"].on').count() == 1
-    goto(page, "settings?m=ear")
-    assert page.locator('[data-k="assistPreset"]').count() == 0
+    goto(page, "settings?m=ear")                     # 耳で度数は幹音のみだけが対象
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
+    assert stored(page)["settings"]["modes"]["ear"] == {"naturalOnly": True}
 
 
 def test_interval_explain(page):
@@ -1755,3 +1756,48 @@ def test_interval_inversion_rule(page):
     assert "9の法則" in page.locator(".explain").text_content()
     goto(page, "book?m=interval")
     assert page.locator(".bkcard svg.invfig").count() == 1
+
+
+def test_interval_note_down_circle(page):
+    """度数で音名の「〜度下」の解説には, 基準の音から始まる9の法則の円が付く（上の問題には付かない）."""
+    goto(page)
+    res = page.evaluate("""async () => {
+        const m = await import('./js/modes/interval.js');
+        const down = { root: [6, 0], iv: 4, dir: -1, t: m.intervalTarget([6, 0], 4, -1) };   // B の長3度下 = G
+        const up = { root: [0, 0], iv: 4, dir: 1, t: m.intervalTarget([0, 0], 4, 1) };
+        return { text: m.intervalNote.explain(down), fig: m.intervalNote.figure(down, down.t.pc), upFig: m.intervalNote.figure(up, up.t.pc) };
+    }""")
+    assert "9の法則：B の長3度下＝B の短6度上" in res["text"] and "3＋6＝9" in res["text"]
+    assert "invfig" in res["fig"] and ">B<" in res["fig"] and ">G<" in res["fig"] and "6 ＋ 3 ＝ 9" in res["fig"]
+    assert "invfig" not in res["upFig"]
+
+
+def test_natural_only_in_more_modes(page):
+    """幹音のみは度数・耳・コード・理論のモードでも設定でき, R・ルート・キーが幹音になる."""
+    from_modes = ["interval", "interval-find", "ear", "chord", "chord-tones", "chord-degree", "diatonic", "analysis", "circle"]
+    goto(page)
+    keys = page.evaluate("async () => { const m = await import('./js/modes/index.js'); const ids = %s; return ids.map(id => m.settingKeys(id).includes('naturalOnly')); }" % from_modes)
+    assert all(keys), keys
+    set_settings(page, naturalOnly=True)
+    res = page.evaluate("""async () => {
+        const M = (await import('./js/modes/index.js')).MODES;
+        const { midi } = await import('./js/music.js');
+        const nat = pc => [0, 2, 4, 5, 7, 9, 11].includes(((pc % 12) + 12) % 12);
+        const out = {};
+        for (let i = 0; i < 60; i++) {
+            const a = M.interval.gen(null);
+            out.interval = (out.interval ?? true) && nat(midi(a.r.s, a.r.f)) && nat(midi(a.t.s, a.t.f));
+            const e = M.ear.gen(null);
+            out.ear = (out.ear ?? true) && nat(e.base) && nat(e.base + (e.iv || 12));
+            out.chord = (out.chord ?? true) && nat(M.chord.gen(null).v.rootPc);
+            out.tones = (out.tones ?? true) && nat(M['chord-tones'].gen(null).pc);
+            out.degree = (out.degree ?? true) && nat(M['chord-degree'].gen(null).v.rootPc);
+            out.diatonic = (out.diatonic ?? true) && nat(M.diatonic.gen(null).k);
+            out.analysis = (out.analysis ?? true) && nat(M.analysis.gen(null).k);
+            out.circle = (out.circle ?? true) && nat(M.circle.gen(null).root);
+        }
+        return out;
+    }""")
+    assert all(res.values()), res
+    goto(page, "settings?m=chord")
+    assert "ルートを幹音に" in page.locator("#view").text_content()

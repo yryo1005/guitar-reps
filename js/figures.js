@@ -259,14 +259,23 @@ export function inversionText(iv) {
 }
 
 /**
- * 転回の図：C→C♯→…→B と巡る12音の円に，C から上の音への弧（外側）と，その音から上の C への弧（内側）を描く．
+ * 転回の図：C→C♯→…→B と巡る12音の円に，上の音への弧（外側）と，その音から上の元の音への弧（内側）を描く．
  * 2つの弧で円を1周する（半音の和が12，度数の和が9）．
- * @param {number} iv 音程（1〜11）
+ * @param {number} iv 外側の弧の半音数（1〜11）
+ * @param {object} [o] 指定（省略時は C から上の音の例）
+ * @param {function(number): string} [o.name] 円の一番上の音から半音 i 個上の音名（省略時は C からの表記）
+ * @param {{k:string, ja:string}} [o.outer] 外側の弧の度数（省略時は iv の度数）
+ * @param {{k:string, ja:string}} [o.inner] 内側の弧の度数（省略時は外側の転回）
+ * @param {string} [o.cap] 図の下の説明（省略時は円の説明）
  * @returns {string} HTML 文字列（iv が 0 なら空文字）
  */
-export function inversionFigure(iv) {
+export function inversionFigure(iv, o = {}) {
   if (!iv) return '';
   const x = inversionOf(iv);
+  const outer = o.outer || { k: x.k, ja: x.ja };
+  const inner = o.inner || x.inv;
+  const num = ja => +ja.replace(/\D/g, '');
+  const name = o.name || (i => FROM_C_NAMES[i]);
   const size = 320, c = size / 2, r = 112;
   const ang = p => (p / 12) * Math.PI * 2 - Math.PI / 2;
   const at = (p, rr) => ({ x: c + rr * Math.cos(ang(p)), y: c + rr * Math.sin(ang(p)) });
@@ -280,16 +289,17 @@ export function inversionFigure(iv) {
   g += '<defs>' + ['up', 'back'].map(k => `<marker id="invArr-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah ${k}" d="M0 0 L10 5 L0 10 z"/></marker>`).join('') + '</defs>';
   g += `<circle class="ring" cx="${c}" cy="${c}" r="${r}"/>`;
   g += arc(0, iv, r + 26, 'up') + arc(iv, 12 - iv, r - 36, 'back');
-  for (let pc = 0; pc < 12; pc++) {
-    const q = at(pc, r);
-    const cls = pc === 0 ? 'root' : pc === iv ? 'ok' : '';
-    g += `<g class="cn ${cls}"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18"/><text x="${f(q.x)}" y="${f(q.y)}">${esc(FROM_C_NAMES[pc])}</text></g>`;
+  for (let i = 0; i < 12; i++) {
+    const q = at(i, r);
+    const cls = i === 0 ? 'root' : i === iv ? 'ok' : '';
+    g += `<g class="cn ${cls}"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18"/><text x="${f(q.x)}" y="${f(q.y)}">${esc(name(i))}</text></g>`;
   }
-  g += `<text class="sum" x="${c}" y="${c - 8}">${x.deg} ＋ ${x.inv.deg} ＝ 9</text>`;
+  g += `<text class="sum" x="${c}" y="${c - 8}">${num(outer.ja)} ＋ ${num(inner.ja)} ＝ 9</text>`;
   g += `<text class="sum2" x="${c}" y="${c + 18}">半音 ${iv} ＋ ${12 - iv} ＝ 12</text>`;
   g += '</svg>';
-  const to = FROM_C_NAMES[iv];
-  const leg = `<div class="invleg"><span class="up"><i></i>外側：C→${esc(to)}　<b>${esc(x.k)}</b>（${esc(x.ja)}・半音${iv}）</span>` +
-    `<span class="back"><i></i>内側：${esc(to)}→上の C　<b>${esc(x.inv.k)}</b>（${esc(x.inv.ja)}・半音${12 - iv}）</span></div>`;
-  return `<div class="figwrap">${g}${leg}<div class="figcap">C→C♯（D♭）→D→…→B と巡る円．2つの弧で円を1周するので，半音の和は12，度数の和は9になる．</div></div>`;
+  const from = name(0), to = name(iv);
+  const leg = `<div class="invleg"><span class="up"><i></i>外側：${esc(from)}→${esc(to)}　<b>${esc(outer.k)}</b>（${esc(outer.ja)}・半音${iv}）</span>` +
+    `<span class="back"><i></i>内側：${esc(to)}→上の ${esc(from)}　<b>${esc(inner.k)}</b>（${esc(inner.ja)}・半音${12 - iv}）</span></div>`;
+  const cap = o.cap || 'C→C♯（D♭）→D→…→B と巡る円．2つの弧で円を1周するので，半音の和は12，度数の和は9になる．';
+  return `<div class="figwrap">${g}${leg}<div class="figcap">${esc(cap)}</div></div>`;
 }

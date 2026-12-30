@@ -48,6 +48,19 @@ export function allowedPc(pc) {
 }
 
 /**
+ * 幹音のみの設定なら，ピッチクラスが幹音の要素だけに絞る（絞ると空になる場合は絞らない）．
+ * @template T
+ * @param {T[]} list 候補
+ * @param {function(T): number} [pcOf] 要素 → ピッチクラス（省略時は要素そのもの）
+ * @returns {T[]} 絞った候補
+ */
+export function naturalOnly(list, pcOf = x => x) {
+  if (!S().naturalOnly) return list;
+  const out = list.filter(x => NATURAL.includes(((pcOf(x) % 12) + 12) % 12));
+  return out.length ? out : list;
+}
+
+/**
  * 音名当てで出題してよい位置か．幹音のみの設定に加え，ヒントで答えが見えている位置
  * （目印と同じ音名，開放弦の音名を表示しているときの開放弦）を除く．
  * @param {number} s 弦番号

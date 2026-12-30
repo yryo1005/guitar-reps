@@ -6,7 +6,7 @@ import { S, state } from '../store.js';
 import { strum } from '../audio.js';
 import { wpick, rand, shuffle } from '../pick.js';
 import { esc } from '../ui.js';
-import { chordHintOn, chordAssistLabel } from '../assist.js';
+import { chordHintOn, chordAssistLabel, naturalOnly } from '../assist.js';
 import {
   KEYS, ROMAN, TRIAD_MNEMONIC, SEVENTH_MNEMONIC, PROGRESSIONS,
   diatonicName, degreeRoot, nameWith, romanLabel, keyName, seventhRule, diatonicList, chordMidis
@@ -93,7 +93,7 @@ export const diatonic = {
       }
     }
     const it = wpick(items, x => `${x.kind}|${x.deg}|${x.seventh ? 7 : 3}`, state.stats.diatonic, lastKey);
-    const key = rand(KEYS);
+    const key = rand(naturalOnly(KEYS));            // 幹音のみならキーを幹音に限る
     const q = { key: `${it.kind}|${it.deg}|${it.seventh ? 7 : 3}`, kind: it.kind, k: key, deg: it.deg, seventh: it.seventh };
     if (it.kind === 'name') q.choices = nameChoices(key, it.deg, it.seventh);
     return q;
@@ -210,7 +210,7 @@ export const analysis = {
   gen(lastKey) {
     const progs = PROGRESSIONS.filter(p => !p.seventh || seventhAllowed());
     const prog = wpick(progs, p => p.name, state.stats.analysis, lastKey);
-    return { key: prog.name, prog, k: rand(KEYS), i: 0, answers: [] };
+    return { key: prog.name, prog, k: rand(naturalOnly(KEYS)), i: 0, answers: [] };
   },
 
   /**
