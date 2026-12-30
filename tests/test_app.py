@@ -108,7 +108,7 @@ def goto(pg: Page, route: str = "") -> None:
 
 
 def set_settings(pg: Page, **kw) -> None:
-    """localStorage の設定を書き換えてから再読み込みする.
+    """localStorage の設定を書き換えてから再読み込みする（モードごとへの移行はしない）.
 
     Args:
         pg (Page): 対象のページ.
@@ -116,7 +116,7 @@ def set_settings(pg: Page, **kw) -> None:
     """
     pg.evaluate(
         """kw => { const s = JSON.parse(localStorage.getItem('guitarReps.v1') || '{"v":1}');
-                   s.settings = Object.assign(s.settings || {}, kw);
+                   s.settings = Object.assign(s.settings || {}, { perMode: true }, kw);   // テストでは既定値として全モードに効かせる
                    localStorage.setItem('guitarReps.v1', JSON.stringify(s)); }""",
         kw,
     )
@@ -366,9 +366,8 @@ def test_settings_export_import_reset(page, tmp_path):
     answer_once(page)
     goto(page, "settings")
     page.click('[data-act="set"][data-k="naming"][data-v="ja"]')
-    page.click('[data-act="string"][data-v="6"]')
     assert stored(page)["settings"]["naming"] == "ja"
-    assert 6 not in stored(page)["settings"]["strings"]
+    assert page.locator('[data-act="string"]').count() == 0          # 練習の設定はモードごとにだけ置く
     shot(page, "50_settings", full=True)
 
     with page.expect_download() as dl:
@@ -404,7 +403,8 @@ def test_legacy_migration(page):
     page.wait_for_selector("text=総レップ数")
     page.evaluate("import('./js/store.js').then(m => m.save())")
     st = stored(page)
-    assert st["settings"]["max"] == 7 and st["settings"]["naming"] == "ja"
+    assert st["settings"]["naming"] == "ja" and st["settings"]["max"] == 12      # 練習の設定はモードごとへ移る
+    assert st["settings"]["modes"]["note"] == {"max": 7, "strings": [1, 2, 3], "perRound": 30}
     assert st["stats"]["note"]["1-3"]["a"] == 4
     assert "chord" in st["stats"] and st["rhythm"] == []
     assert page.locator("text=6").first.is_visible()
@@ -426,14 +426,14 @@ OPEN_NAME = {1: "E", 2: "B", 3: "G", 4: "D", 5: "A", 6: "E"}
 
 def test_beginner_note(page):
     """「はじめて」プリセット: 幹音7択, 目印C, 開放弦の音名, 回答後の解説と「次へ」, 履歴の 🔰."""
-    goto(page, "settings")
+    goto(page, "settings?m=note")
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
-    st = stored(page)["settings"]
-    assert (st["min"], st["max"], st["naturalOnly"], st["landmark"], st["openLabels"]) == (0, 7, True, "c", True)
+    st = stored(page)["settings"]["modes"]["note"]
+    assert (st["max"], st["naturalOnly"], st["landmark"], st["openLabels"]) == (7, True, "c", True)
     assert st["strings"] == [5, 6]
     shot(page, "60_settings_assist")
     goto(page)
-    assert page.locator(".assist-bar:not(.off)").count() == 1
+    assert page.locator('a.mode[href="#/note"] small.own').count() == 1
     shot(page, "61_home_assist")
     set_settings(page, perRound=10)
     goto(page, "note")
@@ -492,10 +492,10 @@ def test_assist_settings_combo(page):
     """幹音のみ ON では目印「幹音」を選べず, ON にした時点で目印「幹音」は「C・E・G」に切り替わる."""
     goto(page)
     set_settings(page, naturalOnly=False, landmark="natural")
-    goto(page, "settings")
+    goto(page, "settings?m=note")
     assert page.locator('[data-k="landmark"][data-v="natural"]').is_enabled()
     page.click('[data-act="set"][data-k="naturalOnly"][data-v="true"]')
-    st = stored(page)["settings"]
+    st = stored(page)["settings"]["modes"]["note"]
     assert st["naturalOnly"] is True and st["landmark"] == "ceg"
     assert page.locator('[data-k="landmark"][data-v="natural"]').is_disabled()
 
@@ -529,9 +529,9 @@ def test_step_path(page):
 
 def test_step_guide(page):
     """「はじめて」で音の距離ガイドが表示され, 回答後に解説の道のりがガイド上で色付けされる."""
-    goto(page, "settings")
+    goto(page, "settings?m=note")
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
-    assert stored(page)["settings"]["stepGuide"] is True
+    assert stored(page)["settings"]["modes"]["note"]["stepGuide"] is True
     goto(page, "note")
     assert page.locator("svg.steps .sn").count() == 12
     assert page.locator("svg.steps .arc").count() == 11
@@ -545,6 +545,8 @@ def test_step_guide(page):
     assert "同じ弦の" in text, text
     assert page.locator("svg.steps .arc.on").count() >= 1
     shot(page, "71_guide_feedback")
+    goto(page, "settings?m=find")                 # プリセットはモードごとに選ぶ
+    page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
     goto(page, "find")
     assert page.locator("svg.steps").count() == 1
     goto(page, "interval")
@@ -763,16 +765,16 @@ def test_chord_assist(page):
 
 def test_settings_bool_saved_as_bool(page):
     """設定の ON/OFF は真偽値として保存される（OFF が文字列 'false' にならない）."""
-    goto(page, "settings")
+    goto(page, "settings?m=chord")
     page.click('[data-act="set"][data-k="explain"][data-v="false"]')
     page.click('[data-act="set"][data-k="chordHint"][data-v="true"]')
     page.click('[data-act="set"][data-k="chordTypes"][data-v="seventh"]')
-    st = stored(page)["settings"]
+    st = stored(page)["settings"]["modes"]["chord"]
     assert st["explain"] is False and st["chordHint"] is True and st["chordTypes"] == "seventh"
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
-    st = stored(page)["settings"]
+    st = stored(page)["settings"]["modes"]["chord"]
     assert (st["chordTypes"], st["chordHint"]) == ("basic", True)
-    assert "assistPreset" not in st
+    assert "assistPreset" not in st and "assistPreset" not in stored(page)["settings"]
 
 
 def test_scale_pattern(page):
@@ -1002,12 +1004,10 @@ def test_score_card_on_home(page):
 
 
 def test_mode_settings(page):
-    """モードごとの設定: 音名当てだけ6弦に限定でき, 他のモードは共通の設定のまま. 「共通に戻す」で消える."""
-    goto(page)
-    set_settings(page, perRound=10, strings=[1, 2, 3, 4, 5, 6], min=0, max=12)
+    """モードごとの設定: 音名当てだけ6弦に限定でき, 他のモードは変わらない. 「初期値に戻す」で消える.
+    アプリの設定画面には練習の設定が無く, 全モードの設定へのリンクが並ぶ."""
     goto(page, "settings?m=note")
     assert "音名当て の設定" in page.locator(".scopetitle").text_content()
-    assert page.locator("#selScope").count() == 0
     assert page.locator('[data-k="chordTypes"]').count() == 0
     assert page.locator('[data-k="naming"]').count() == 0
     assert page.locator('[data-act="clearMode"]').is_disabled()
@@ -1016,7 +1016,6 @@ def test_mode_settings(page):
     page.click('[data-act="set"][data-k="perRound"][data-v="30"]')
     st = stored(page)["settings"]
     assert st["modes"]["note"] == {"strings": [6], "perRound": 30}
-    assert st["strings"] == [1, 2, 3, 4, 5, 6] and st["perRound"] == 10
     assert page.locator(".set .own").count() == 2
     shot(page, "90_mode_settings")
     assert page.locator('a.tolink[href="#/settings"]').count() == 1
@@ -1030,16 +1029,33 @@ def test_mode_settings(page):
         page.wait_for_function("!document.querySelector('.fbmsg.ok, .fbmsg.ng')", timeout=6000)
     assert all(k.startswith("6-") for k in stored(page)["stats"]["note"])
     goto(page, "find")
-    assert "/10" in page.locator(".qtop .muted").text_content()
-    # 共通の設定画面: モードの見出しは無く, 個別の設定があるモードの一覧から開ける・戻せる
+    assert "/20" in page.locator(".qtop .muted").text_content()
+    # アプリの設定画面: 練習の設定は無く, 全モードの設定へのリンクがある
     goto(page, "settings")
     assert page.locator(".scopetitle").count() == 0
     assert page.locator('[data-k="naming"]').count() == 2
-    assert page.locator('.ovlist a[href="#/settings?m=note"]').count() == 1
+    assert page.locator('[data-act="string"], [data-k="perRound"], [data-k="assistPreset"]').count() == 0
+    assert page.locator('.ovlist a[href^="#/settings?m="]').count() == 13
+    assert "2項目" in page.locator('.ovlist a[href="#/settings?m=note"]').text_content()
     shot(page, "92_settings_overrides", full=True)
-    page.click('.ovlist [data-act="clearMode"][data-m="note"]')
+    goto(page, "settings?m=note")
+    page.click('[data-act="clearMode"]')
     assert "note" not in stored(page)["settings"]["modes"]
-    assert page.locator(".ovlist").count() == 0
+
+
+def test_settings_migrate_to_per_mode(page):
+    """以前の共通の設定は, 各モードの設定へ写して既定値に戻す（実際に使われる設定は変わらない）."""
+    goto(page)
+    page.evaluate("""() => localStorage.setItem('guitarReps.v1', JSON.stringify({ v: 1, settings: {
+        perRound: 10, naturalOnly: true, naming: 'ja', modes: { note: { perRound: 30 } } }, stats: {} }))""")
+    page.reload()
+    page.wait_for_selector("#view > *")
+    page.evaluate("async () => { const s = await import('./js/store.js'); s.save(); }")
+    st = stored(page)["settings"]
+    assert st["perMode"] is True and st["perRound"] == 20 and st["naturalOnly"] is False and st["naming"] == "ja"
+    assert st["modes"]["note"] == {"perRound": 30, "naturalOnly": True}
+    assert st["modes"]["chord"] == {"perRound": 10, "naturalOnly": True}
+
 
 
 def test_mode_preset_only_relevant_keys(page):
@@ -1047,7 +1063,7 @@ def test_mode_preset_only_relevant_keys(page):
     goto(page, "settings?m=interval")
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
     own = stored(page)["settings"]["modes"]["interval"]
-    assert own == {"min": 0, "max": 7, "strings": [5, 6], "naturalOnly": True, "openLabels": True}
+    assert own == {"max": 7, "strings": [5, 6], "naturalOnly": True, "openLabels": True}   # 既定値と同じ min 0 は持たない
     assert page.locator('[data-k="assistPreset"][data-v="first"].on').count() == 1
     goto(page, "settings?m=ear")                     # 耳で度数は幹音のみだけが対象
     page.click('[data-act="set"][data-k="assistPreset"][data-v="first"]')
@@ -1206,14 +1222,14 @@ def test_quit_confirm(page):
 
 
 def test_home_override_tag(page):
-    """個別の設定があるモードのカードに, 共通と違う項目が表示される."""
+    """設定を変えたモードのカードに, 初期値と違う項目が表示される."""
     goto(page)
     set_settings(page, modes={"note": {"strings": [5, 6], "min": 0, "max": 7, "naturalOnly": True}})
     goto(page)
     tag = page.locator('a.mode[href="#/note"] small.own').text_content()
     assert tag == "● 6・5弦・開放〜7F・幹音のみ"
     assert page.locator('a.mode[href="#/find"] small.own').count() == 0
-    assert "そのモードの設定が優先" in page.locator("p.muted").last.text_content()
+    assert "モードごとに設定" in page.locator("p.muted").last.text_content()
 
 
 def test_interval_note_no_rare_spelling(page):

@@ -8,7 +8,7 @@ import { MODES, settingKeys } from '../modes/index.js';
 
 /**
  * 設定画面で編集している対象のモード ID を，ハッシュ（#/settings?m=note）から得る．
- * @returns {string|null} モード ID（共通の設定なら null）
+ * @returns {string|null} モード ID（アプリの設定なら null）
  */
 export function settingScope() {
   const m = new URLSearchParams(location.hash.split('?')[1] || '').get('m');
@@ -16,7 +16,7 @@ export function settingScope() {
 }
 
 /**
- * モードの設定画面の上部（モード名，練習に戻る，共通に戻す，共通の設定へのリンク）を作る．
+ * モードの設定画面の上部（モード名，練習に戻る，初期値に戻す，アプリの設定へのリンク）を作る．
  * @param {string} scope 対象のモード ID
  * @returns {string} HTML 文字列
  */
@@ -24,27 +24,27 @@ function modeHeader(scope) {
   const own = Object.keys(modeOverrides(scope)).length;
   return `<div class="card scope">
     <div class="scopetitle">${MODES[scope].ic} ${esc(MODES[scope].name)} の設定</div>
-    <p class="muted" style="margin:6px 0 0">このモードだけに効く設定である．このモードで使う項目だけを表示し，共通の設定と違う項目には ● を付ける．</p>
+    <p class="muted" style="margin:6px 0 0">このモードの設定である（他のモードには影響しない）．このモードで使う項目だけを表示し，初期値から変えた項目には ● を付ける．</p>
     <div class="row scopeacts">
       <a class="btn" href="#/${scope}">練習に戻る ▶</a>
-      <button class="btn sub" data-act="clearMode" ${own ? '' : 'disabled'}>共通に戻す</button></div>
-    <a class="tolink" href="#/settings">全モード共通の設定 ›</a>
+      <button class="btn sub" data-act="clearMode" ${own ? '' : 'disabled'}>初期値に戻す</button></div>
+    <a class="tolink" href="#/settings">アプリの設定（音名表記・音・進捗データ） ›</a>
   </div>`;
 }
 
 /**
- * 共通の設定画面に出す，個別の設定があるモードの一覧を作る．
+ * アプリの設定画面に出す，モードの一覧（各モードの設定へのリンク）を作る．
+ * 練習の設定（範囲，弦，初心者サポートなど）はモードごとに持ち，全モードをまとめて変える設定は無い．
  * @returns {string} HTML 文字列
  */
-function overridesCard() {
-  const ids = Object.keys(MODES).filter(id => Object.keys(modeOverrides(id)).length);
-  const items = ids.map(id => `<li><a href="#/settings?m=${id}">● ${esc(MODES[id].name)}<span class="muted">（${Object.keys(modeOverrides(id)).length}項目）</span></a>
-      <button class="mini" data-act="clearMode" data-m="${id}">共通に戻す</button></li>`).join('');
-  const body = ids.length
-    ? `<p class="muted" style="margin:0 0 6px">次のモードは個別の設定が優先される．</p><ul class="list ovlist">${items}</ul>`
-    : '';
-  return `<h2>モードごとの設定</h2><div class="card">${body}
-    <p class="muted" style="margin:${ids.length ? '6px' : '0'} 0 0">練習画面の右上の ⚙ から，そのモードだけの設定（弦や範囲，サポートなど）を変えられる．</p></div>`;
+function modesCard() {
+  const items = Object.keys(MODES).map(id => {
+    const n = Object.keys(modeOverrides(id)).length;
+    return `<li><a href="#/settings?m=${id}">${MODES[id].ic} ${esc(MODES[id].name)}${n ? `<span class="muted">（● ${n}項目を変更）</span>` : ''}</a></li>`;
+  }).join('');
+  return `<h2>モードの設定</h2><div class="card">
+    <p class="muted" style="margin:0 0 6px">出題範囲・弦・初心者サポートなどの練習の設定は，モードごとに変える（他のモードには影響しない）．ホームのカードや練習画面の ⚙ からも開ける．</p>
+    <ul class="list ovlist">${items}</ul></div>`;
 }
 
 /**
@@ -57,7 +57,7 @@ function overridesCard() {
  */
 function row(scope, k, label, ctrl) {
   if (scope && !settingKeys(scope).includes(k)) return '';
-  const own = scope && k in modeOverrides(scope) ? '<span class="own" title="このモードだけの設定">●</span>' : '';
+  const own = scope && k in modeOverrides(scope) ? '<span class="own" title="初期値から変えた項目">●</span>' : '';
   return `<div class="set"><label>${own}${label}</label>${ctrl}</div>`;
 }
 
@@ -115,7 +115,7 @@ function assistCard(scope, s) {
     row(scope, 'chordHint', 'コードのヒント', seg('set', 'chordHint', [[true, '表示'], [false, 'なし']], s.chordHint)),
     row(scope, 'scaleNames', 'スケールの音名', seg('set', 'scaleNames', [[true, '表示'], [false, 'なし']], s.scaleNames))
   ].join('');
-  const help = scope ? '' : `<p class="muted" style="margin:6px 0 0">「はじめて」は 6・5弦，0〜7F，幹音のみ，目印C，距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり，スケールは弾く音名を表示．6・5弦はパワーコードやバレーコードのルートを置く弦なので，最初に覚えると効果が大きい．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみ，弦の限定を使ったラウンドは，履歴に 🔰 が付く．</p>`;
+  const help = !presetKeys.length ? '' : `<p class="muted" style="margin:6px 0 0">「はじめて」は 6・5弦，0〜7F，幹音のみ，目印C，距離ガイドと開放弦の音名あり，コードはメジャー・マイナーだけでヒントあり，スケールは弾く音名を表示．6・5弦はパワーコードやバレーコードのルートを置く弦なので，最初に覚えると効果が大きい．コードのヒントは，フォームのルートに R を付け，コードの作り方（度数）を示す．目印の音と，開放弦の音名を表示しているときの開放弦は，答えが見えているため出題しない．目印「幹音」は幹音のみが OFF のとき（♯♭だけを練習するとき）に選べる．目印や幹音のみ，弦の限定を使ったラウンドは，履歴に 🔰 が付く．</p>`;
   return `<h2>初心者サポート</h2><div class="card">${rows}${help}</div>`;
 }
 
@@ -136,7 +136,7 @@ function rangeCard(scope, s) {
       <select id="selMin" aria-label="最小フレット">${fretOptions(0, 12, s.min)}</select><span class="muted">〜</span>
       <select id="selMax" aria-label="最大フレット">${fretOptions(3, 15, s.max)}</select></div>`)}
     ${strings}
-    ${scope ? '' : '<p class="muted" style="margin:6px 0 0">コードのモードは，範囲内に収まるフォームから出題する（弦の設定は使わない）．</p>'}
+    ${MODES[scope] && MODES[scope].cat === 'chord' ? '<p class="muted" style="margin:6px 0 0">範囲内に収まるフォームから出題する（弦の設定は使わない）．</p>' : ''}
   </div>`;
 }
 
@@ -147,20 +147,30 @@ function rangeCard(scope, s) {
  * @returns {string} HTML 文字列
  */
 function practiceCard(scope, s) {
-  const global = scope ? '' : `
-    <div class="set"><label>音名表記</label>${seg('set', 'naming', [['en', 'C D E'], ['ja', 'ドレミ']], s.naming)}</div>
-    <div class="set"><label>構成音の答え方</label>${seg('set', 'tonesBy', [['mix', 'ミックス'], ['note', '音名'], ['deg', '度数']], s.tonesBy)}</div>
-    <div class="set"><label>音を鳴らす</label>${seg('set', 'sound', [[true, 'ON'], [false, 'OFF']], s.sound)}</div>`;
   return `<h2>練習</h2>
   <div class="card">
     ${row(scope, 'perRound', '1回の問題数', seg('set', 'perRound', [[10, '10'], [20, '20'], [30, '30'], [50, '50']], s.perRound))}
-    ${row(scope, 'smart', '苦手を多めに出す', seg('set', 'smart', [[true, 'ON'], [false, 'OFF']], s.smart))}${global}
+    ${row(scope, 'smart', '苦手を多めに出す', seg('set', 'smart', [[true, 'ON'], [false, 'OFF']], s.smart))}
   </div>`;
 }
 
 /**
- * 共通の設定でだけ表示するカード（リズム，進捗データ）を作る．
- * @param {object} s 共通の設定
+ * アプリ全体の設定（音名表記，構成音の答え方，音）のカードを作る．
+ * @param {object} s アプリ全体の設定
+ * @returns {string} HTML 文字列
+ */
+function appCard(s) {
+  return `<h2>表示と音</h2>
+  <div class="card">
+    <div class="set"><label>音名表記</label>${seg('set', 'naming', [['en', 'C D E'], ['ja', 'ドレミ']], s.naming)}</div>
+    <div class="set"><label>構成音の答え方</label>${seg('set', 'tonesBy', [['mix', 'ミックス'], ['note', '音名'], ['deg', '度数']], s.tonesBy)}</div>
+    <div class="set"><label>音を鳴らす</label>${seg('set', 'sound', [[true, 'ON'], [false, 'OFF']], s.sound)}</div>
+  </div>`;
+}
+
+/**
+ * アプリの設定画面でだけ表示するカード（リズム，進捗データ）を作る．
+ * @param {object} s アプリ全体の設定
  * @returns {string} HTML 文字列
  */
 function globalCards(s) {
@@ -188,10 +198,9 @@ function globalCards(s) {
 export function renderSettings(el) {
   const scope = settingScope();
   const s = settingsFor(scope);
-  const hasOwn = Object.keys(MODES).some(id => Object.keys(modeOverrides(id)).length);
-  const head = scope ? modeHeader(scope) : (hasOwn ? overridesCard() : '');
-  const tail = scope ? '' : (hasOwn ? '' : overridesCard()) + globalCards(s);
-  el.innerHTML = head + assistCard(scope, s) + rangeCard(scope, s) + practiceCard(scope, s) + tail;
+  el.innerHTML = scope
+    ? modeHeader(scope) + assistCard(scope, s) + rangeCard(scope, s) + practiceCard(scope, s)
+    : appCard(s) + modesCard() + globalCards(s);
   const selMin = el.querySelector('#selMin');
   if (!selMin) return;
   selMin.onchange = e => setRange(el, +e.target.value, settingsFor(scope).max);
@@ -254,7 +263,7 @@ export function handleSettingsClick(e, el) {
 
 /**
  * セグメントボタンの設定値を反映する．
- * @param {string|null} scope 対象のモード ID（null なら共通の設定）
+ * @param {string|null} scope 対象のモード ID（null ならアプリの設定）
  * @param {string} k 設定名
  * @param {string} v ボタンの値
  * @returns {void}
@@ -289,7 +298,7 @@ const BOOL_KEYS = ['smart', 'sound', 'naturalOnly', 'openLabels', 'explain', 'st
 
 /**
  * 出題する弦の ON/OFF を切り替える（最低1本は残す）．
- * @param {string|null} scope 対象のモード ID（null なら共通の設定）
+ * @param {string|null} scope 対象のモード ID（null ならアプリの設定）
  * @param {number} n 弦番号
  * @returns {void}
  */

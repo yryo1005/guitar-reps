@@ -34,13 +34,47 @@ export function defaults() {
       rHands: false, rTempo: 'fixed', bpmMin: 60, bpmMax: 120, drillN: 8, rRandom: false, rClick: 'always', rLevel: 1,
       naturalOnly: false, landmark: 'none', openLabels: false, explain: true, stepGuide: false,
       chordTypes: 'all', chordHint: false, scaleNames: false,
-      modes: {}, favorites: []
+      modes: {}, favorites: [], perMode: true
     },
     stats,
     days: {},
     rounds: [],
     rhythm: []
   };
+}
+
+/** モードごとに上書きできる設定の項目． */
+export const MODE_KEYS = [
+  'min', 'max', 'strings', 'naturalOnly', 'landmark', 'stepGuide', 'openLabels', 'explain',
+  'chordTypes', 'chordHint', 'scaleNames', 'perRound', 'smart'
+];
+
+/**
+ * 練習の設定を，全モード共通の値からモードごとの値へ移す（共通の設定は廃止した）．
+ * 共通の値が既定値と違う項目は，その項目を持っていないモードの設定へ写し，共通の値は既定値に戻す．
+ * 実際に使われる設定は変わらない．モードの設定のうち既定値と同じ項目は消す．
+ * @param {object} st 設定（settings）．書き換える
+ * @returns {object} 同じ設定
+ */
+function toPerMode(st) {
+  const d = defaults().settings;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const modes = st.modes || (st.modes = {});
+  if (!st.perMode) {
+    const diff = MODE_KEYS.filter(k => k in st && !same(st[k], d[k]));
+    for (const id of QUIZ_MODE_IDS) {
+      const own = modes[id] || {};
+      for (const k of diff) if (!(k in own)) own[k] = st[k];
+      modes[id] = own;
+    }
+    for (const k of diff) st[k] = d[k];
+    st.perMode = true;
+  }
+  for (const id of Object.keys(modes)) {
+    for (const k of Object.keys(modes[id])) if (same(modes[id][k], d[k])) delete modes[id][k];
+    if (!Object.keys(modes[id]).length) delete modes[id];
+  }
+  return st;
 }
 
 /**
@@ -80,7 +114,7 @@ function normalize(s) {
   const stats = Object.assign(d.stats, s.stats || {});
   return {
     v: VERSION,
-    settings: Object.assign(d.settings, s.settings || {}),
+    settings: toPerMode(Object.assign(d.settings, s.settings || {}, { perMode: !!(s.settings && s.settings.perMode) })),
     stats,
     days: s.days || {},
     rounds: Array.isArray(s.rounds) ? s.rounds : [],
@@ -100,6 +134,8 @@ function fromLegacy(old) {
   for (const m of ['note', 'find', 'interval']) s.stats[m] = (old.stats && old.stats[m]) || {};
   s.days = old.days || {};
   s.rounds = old.rounds || [];
+  s.settings.perMode = false;
+  toPerMode(s.settings);
   return s;
 }
 
@@ -134,11 +170,6 @@ export function save() {
   }
 }
 
-/** モードごとに上書きできる設定の項目． */
-export const MODE_KEYS = [
-  'min', 'max', 'strings', 'naturalOnly', 'landmark', 'stepGuide', 'openLabels', 'explain',
-  'chordTypes', 'chordHint', 'scaleNames', 'perRound', 'smart'
-];
 
 /** 練習中のモード ID（モードごとの設定を S() に反映する．練習中でなければ null）． */
 let activeMode = null;
@@ -163,8 +194,8 @@ export function modeOverrides(id) {
 }
 
 /**
- * モードの実際の設定（共通の設定にモードの上書きを重ねたもの）を返す．
- * @param {string|null} id モード ID（null なら共通の設定そのもの）
+ * モードの実際の設定（既定値にモードの設定を重ねたもの）を返す．
+ * @param {string|null} id モード ID（null ならアプリ全体の設定そのもの）
  * @returns {object} 設定（id を指定したときは複製）
  */
 export function settingsFor(id) {
@@ -176,7 +207,7 @@ export function settingsFor(id) {
 
 /**
  * 設定の値を書き込む．モード ID を指定したときは，そのモードの上書きとして保存する．
- * @param {string|null} id モード ID（null なら共通の設定）
+ * @param {string|null} id モード ID（null ならアプリ全体の設定）
  * @param {string} k 項目名
  * @param {*} v 値
  * @returns {void}
@@ -184,11 +215,14 @@ export function settingsFor(id) {
 export function writeSetting(id, k, v) {
   if (!id || !MODE_KEYS.includes(k)) { state.settings[k] = v; return; }
   const all = state.settings.modes || (state.settings.modes = {});
-  (all[id] = all[id] || {})[k] = v;
+  const own = all[id] = all[id] || {};
+  if (JSON.stringify(v) === JSON.stringify(defaults().settings[k])) delete own[k];   // 既定値と同じなら持たない
+  else own[k] = v;
+  if (!Object.keys(own).length) delete all[id];
 }
 
 /**
- * モードの上書きを消し，共通の設定に戻す．
+ * モードの設定を消し，初期値に戻す．
  * @param {string} id モード ID
  * @returns {void}
  */

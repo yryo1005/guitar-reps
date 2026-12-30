@@ -8,7 +8,7 @@ import { LEVELS } from '../notation.js';
 import { rankOf } from '../quiz.js';
 import { hasBook } from '../book.js';
 import { pct, sumTable, streak, fretLabel, esc } from '../ui.js';
-import { assistLabel, currentPreset, PRESETS, chordAssistLabel, LANDMARKS, CHORD_SETS } from '../assist.js';
+import { LANDMARKS, CHORD_SETS } from '../assist.js';
 
 /**
  * モードの個別の設定を短い文にする（ホームのカードに表示する）．
@@ -142,20 +142,6 @@ function rhythmCard() {
 }
 
 /**
- * 初心者サポートの状態を示すバナーを作る（設定画面へのリンクを兼ねる）．
- * @returns {string} HTML 文字列
- */
-function assistBanner() {
-  const label = [assistLabel(), chordAssistLabel() && 'コード：' + chordAssistLabel()].filter(Boolean).join('／');
-  const pre = currentPreset();
-  if (!label) {
-    return `<a class="assist-bar off" href="#/settings">🔰 はじめての人は「初心者サポート」を ON にできます <span>設定 ›</span></a>`;
-  }
-  const name = pre ? `「${PRESETS[pre].name}」` : '';
-  return `<a class="assist-bar" href="#/settings">🔰 初心者サポート${esc(name)}（共通）：${esc(label)} <span>変更 ›</span></a>`;
-}
-
-/**
  * ホーム画面を描画する．
  * @param {HTMLElement} el 描画先の要素
  * @returns {void}
@@ -167,7 +153,6 @@ export function renderHome(el) {
     <div class="stat"><b>${td.a ? pct(td.c / td.a) : '—'}</b><small>今日の正答率</small></div>
     <div class="stat"><b>${streak()}<span class="fire">🔥</span></b><small>連続日数</small></div>
   </div>`;
-  h += assistBanner();
   const favs = (S().favorites || []).filter(id => cardOf(id));
   if (favs.length) h += `<h2 class="favh">★ お気に入り</h2><div class="stack">${favs.map(cardOf).join('')}</div>`;
   for (const cat of CATEGORIES) {
@@ -176,10 +161,7 @@ export function renderHome(el) {
     h += `<h2>${esc(cat.name)}</h2><div class="stack">${ids.map(cardOf).join('')}</div>`;
   }
   if (!favs.length) h += '<p class="muted">カードの ☆ を押すと，お気に入りとしてホームの一番上に並ぶ．</p>';
-  const s = S();
-  const hasOwn = Object.keys(MODES).some(id => overrideSummary(id));
-  const note = hasOwn ? '<br>● のモードは，そのモードの設定が優先される（練習画面の ⚙ で変更）．' : '';
-  h += `<p class="muted">共通の設定：${fretLabel(s.min)}〜${s.max}F ／ 弦：${s.strings.join(',')} ／ 1回${s.perRound}問${s.smart ? ' ／ 苦手優先ON' : ''}${note}<br>
+  h += `<p class="muted">出題範囲や初心者サポート（「はじめて」など）は，各カードの ⚙ からモードごとに設定する．● は初期値から変えた設定．<br>
   進捗はこの端末のブラウザに自動保存される（設定からバックアップ可能）．</p>`;
   el.innerHTML = h;
 }
